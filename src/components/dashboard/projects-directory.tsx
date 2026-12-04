@@ -299,10 +299,13 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                 </button>
               </div>
 
-              <h2 className="mt-4 flex items-center gap-2 text-base font-semibold text-foreground">
+              <Link
+                href={`/projects/${project.id}`}
+                className="mt-4 flex items-center gap-2 text-base font-semibold text-foreground hover:text-secondary"
+              >
                 <FolderIcon className="h-4 w-4 text-primary" />
                 {project.name}
-              </h2>
+              </Link>
               <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-muted-foreground">
                 {project.description ?? "Sin descripción registrada."}
               </p>
@@ -407,12 +410,15 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                 return (
                 <tr key={project.id} className="border-b border-border/70 last:border-0 hover:bg-primary/[0.04]">
                   <td className="px-5 py-4">
-                    <span className="flex items-center gap-2.5 font-medium text-foreground">
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="flex items-center gap-2.5 font-medium text-foreground hover:text-secondary"
+                    >
                       <span className="flex h-8 w-8 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
                         <FolderIcon className="h-4 w-4" />
                       </span>
                       {project.name}
-                    </span>
+                    </Link>
                     {project.description ? (
                       <span className="mt-1 block text-xs text-muted-foreground">{project.description}</span>
                     ) : null}
