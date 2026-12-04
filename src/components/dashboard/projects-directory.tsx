@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase/client";
 import { DEMO_USER_ID } from "@/lib/constants";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 import {
   ActivityIcon,
   ArrowRightIcon,
+  BillingIcon,
   CalendarIcon,
   FolderIcon,
   GridIcon,
@@ -18,6 +20,11 @@ import {
   TrashIcon,
 } from "@/components/ui/icons";
 import { ProjectFormDialog, type ProjectFormValues } from "@/components/dashboard/project-form-dialog";
+import {
+  formatMoney,
+  projectBillingSummary,
+  useBillingSnapshot,
+} from "@/lib/billing/store";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "En curso",
@@ -88,6 +95,12 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
     initialData: initialProjects,
     staleTime: 30 * 1000,
   });
+
+  const billing = useBillingSnapshot();
+  const billingByProject = React.useMemo(
+    () => new Map(projects.map((project) => [project.id, projectBillingSummary(billing, project.id)])),
+    [projects, billing]
+  );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects-directory", DEMO_USER_ID] });
 
@@ -263,7 +276,9 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
         </div>
       ) : view === "grid" ? (
         <section aria-label="Proyectos en tarjetas" className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((project) => (
+          {filtered.map((project) => {
+            const summary = billingByProject.get(project.id);
+            return (
             <article key={project.id} className="panel relative overflow-hidden p-5">
               <span className={cn("absolute inset-y-0 left-0 w-1", STATUS_BAR[project.status] ?? "bg-border")} />
               <div className="flex items-start justify-between gap-3">
@@ -303,6 +318,32 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                 </span>
               </div>
 
+              <div className="mt-3 grid grid-cols-3 gap-2 rounded-md border border-[var(--hairline)] bg-background-deep p-2.5">
+                <div>
+                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Facturado</p>
+                  <p className="mt-1 truncate font-mono text-[11px] font-semibold text-primary">
+                    {formatMoney(summary?.invoiced ?? 0)}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Cobrado</p>
+                  <p className="mt-1 truncate font-mono text-[11px] font-semibold text-success">
+                    {formatMoney(summary?.collected ?? 0)}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Margen</p>
+                  <p
+                    className={cn(
+                      "mt-1 truncate font-mono text-[11px] font-semibold",
+                      (summary?.margin ?? 0) >= 0 ? "text-accent" : "text-destructive"
+                    )}
+                  >
+                    {formatMoney(summary?.margin ?? 0)}
+                  </p>
+                </div>
+              </div>
+
               <div className="mt-4">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                   <div
@@ -315,7 +356,14 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                 </p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                <Link
+                  href={`/billing?project=${project.id}`}
+                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
+                >
+                  <BillingIcon className="h-3.5 w-3.5" />
+                  Facturación
+                </Link>
                 <button
                   type="button"
                   aria-label={`Avanzar estado de ${project.name}`}
@@ -337,22 +385,26 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                 </button>
               </div>
             </article>
-          ))}
+            );
+          })}
         </section>
       ) : (
         <section aria-label="Proyectos en lista" className="panel mt-4 overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[960px] text-sm">
             <thead>
               <tr className="border-b border-border text-left">
                 <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Proyecto</th>
                 <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Estado</th>
                 <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Actividades</th>
                 <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Inicio</th>
+                <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Facturación</th>
                 <th className="px-5 py-3 text-right font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((project) => (
+              {filtered.map((project) => {
+                const summary = billingByProject.get(project.id);
+                return (
                 <tr key={project.id} className="border-b border-border/70 last:border-0 hover:bg-primary/[0.04]">
                   <td className="px-5 py-4">
                     <span className="flex items-center gap-2.5 font-medium text-foreground">
@@ -381,8 +433,28 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                   <td className="px-5 py-4 font-mono text-[11px] text-muted-foreground">
                     {formatDate(project.start_date)}
                   </td>
+                  <td className="px-5 py-4">
+                    <span className="block font-mono text-[11px] text-primary">
+                      {formatMoney(summary?.invoiced ?? 0)} facturado
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block font-mono text-[10px]",
+                        (summary?.margin ?? 0) >= 0 ? "text-success" : "text-destructive"
+                      )}
+                    >
+                      {formatMoney(summary?.margin ?? 0)} margen
+                    </span>
+                  </td>
                   <td className="px-5 py-4 text-right">
                     <div className="flex items-center justify-end gap-4">
+                      <Link
+                        href={`/billing?project=${project.id}`}
+                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
+                      >
+                        <BillingIcon className="h-3.5 w-3.5" />
+                        Facturación
+                      </Link>
                       <button
                         type="button"
                         disabled={updateStatus.isPending}
@@ -404,7 +476,8 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </section>

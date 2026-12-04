@@ -1,14 +1,22 @@
 import Link from "next/link";
 import { logoutAction } from "@/app/actions/auth";
-import { AnalyticsIcon, DashboardIcon, LogoutIcon, ProjectsIcon, UserIcon } from "@/components/ui/icons";
+import {
+  AnalyticsIcon,
+  BillingIcon,
+  DashboardIcon,
+  LogoutIcon,
+  ProjectsIcon,
+  UserIcon,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
-type ActiveSection = "resumen" | "proyectos" | "analitica";
+type ActiveSection = "resumen" | "proyectos" | "facturacion" | "analitica";
 
 const NAV_ITEMS: { key: ActiveSection; href: string; label: string; icon: typeof DashboardIcon; index: string }[] = [
   { key: "resumen", href: "/dashboard#resumen", label: "Resumen", icon: DashboardIcon, index: "01" },
   { key: "proyectos", href: "/projects", label: "Proyectos", icon: ProjectsIcon, index: "02" },
-  { key: "analitica", href: "/dashboard#analitica", label: "Analítica", icon: AnalyticsIcon, index: "03" },
+  { key: "facturacion", href: "/billing", label: "Facturación", icon: BillingIcon, index: "03" },
+  { key: "analitica", href: "/dashboard#analitica", label: "Analítica", icon: AnalyticsIcon, index: "04" },
 ];
 
 interface AppSidebarProps {

@@ -21,11 +21,14 @@ Centralizar el registro, seguimiento y proyección de proyectos y actividades en
 - `/login`: acceso con `demo` / `proyectyzr2026`
 - `/dashboard`: KPIs, gráficas de torta, proyección por actividades y tabla resumida
 - `/projects`: directorio propio con búsqueda, filtros y vistas de tarjetas/lista
+- `/billing`: facturación, cobros y rentabilidad por proyecto
 
 ## Datos
 
 `supabase/schema.sql` define `profiles`, `projects` y `project_activities`, con índices, políticas RLS y el usuario demo `00000000-0000-0000-0000-000000000000`.
 
+`supabase/billing_schema.sql` define clientes, productos, cotizaciones, facturas, pagos y gastos, más las vistas de saldo y rentabilidad. El MVP funciona con persistencia local en el navegador y ofrece un botón para restablecer los datos demo.
+
 ## Verificación
 
-`npm run build` y `npx playwright test tests/ui-verification.spec.ts` pasan correctamente (7/7 pruebas).
+`npm run build` y `npx playwright test` pasan correctamente (11/11 pruebas).

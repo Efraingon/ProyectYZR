@@ -72,7 +72,7 @@ test.describe("ProyectYZR - Acceso y dashboard", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Proyectos" })).toBeVisible();
     await expect(page.getByRole("main").getByText("Directorio", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Filtros de proyectos" })).toBeVisible();
-    await expect(page.locator("nav[aria-label='Navegación principal'] svg")).toHaveCount(3);
+    await expect(page.locator("nav[aria-label='Navegación principal'] svg")).toHaveCount(4);
     await expect(page.getByText("Centro de control")).toHaveCount(0);
   });
 
