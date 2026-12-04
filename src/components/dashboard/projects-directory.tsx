@@ -361,6 +361,13 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                 <Link
+                  href={`/projects/${project.id}`}
+                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                >
+                  <ActivityIcon className="h-3.5 w-3.5" />
+                  Actividades
+                </Link>
+                <Link
                   href={`/billing?project=${project.id}`}
                   className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
                 >
@@ -454,6 +461,13 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
                   </td>
                   <td className="px-5 py-4 text-right">
                     <div className="flex items-center justify-end gap-4">
+                      <Link
+                        href={`/projects/${project.id}`}
+                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                      >
+                        <ActivityIcon className="h-3.5 w-3.5" />
+                        Actividades
+                      </Link>
                       <Link
                         href={`/billing?project=${project.id}`}
                         className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
