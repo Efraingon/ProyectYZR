@@ -63,12 +63,14 @@ En resumen: **centralizar la operación y dar visibilidad del estado real de los
 
 - **`/login`**: acceso obligatorio con `demo` / `proyectyzr2026`.
 - **`/dashboard`**: KPIs, gráficas de torta, proyección de actividades y tabla resumida de proyectos.
-- **`/projects`**: directorio propio con buscador, filtros por estado, vista de tarjetas/lista, iconos y acciones CRUD. Cada tarjeta muestra facturado, cobrado y margen, con enlace directo a su facturación.
+- **`/projects`**: directorio propio con buscador, filtros por estado, vista de tarjetas/lista, iconos y acciones CRUD. Cada tarjeta muestra facturado, cobrado y margen, con enlace directo a su facturación y al detalle del proyecto.
+- **`/projects/[id]`**: detalle operativo del proyecto con pestañas: Resumen, Etapas y tareas, Hitos, Tiempos, Presupuesto y Facturación. Permite gestionar etapas, tareas, subtareas (checklist), hitos facturables, registro de horas (timesheets) con flujo de aprobación y presupuesto versionado.
 - **`/billing`**: módulo financiero con KPIs, gráfica mensual, distribución de cartera, clientes, catálogo, cotizaciones, facturas, cobros y rentabilidad por proyecto.
 - **Factura con proyecto**: al seleccionar un proyecto se muestra su descripción, estado, fecha de inicio y enlace al proyecto; el selector **+ Agregar producto** incorpora una línea desde el catálogo sin salir de la factura.
+- **Integración proyectos ↔ facturación**: los hitos aprobados y las horas aprobadas/facturables se pueden imputar a facturas desde el detalle del proyecto, sin duplicar datos del proyecto. El costo real se calcula como `horas × tarifa_costo` + gastos imputados, comparado contra lo facturado para obtener el margen en tiempo real.
 - **Reglas de facturación**: no se edita una factura con pagos, solo se eliminan borradores, no se anula una factura con pagos y solo se convierten cotizaciones aceptadas. La numeración sigue `COT-YYYY-0001` / `FAC-YYYY-0001`.
 - **Modal flotante**: formularios con `role="dialog"`, cierre por `Escape`/backdrop y campos con contraste accesible.
-- **Datos reales**: proyectos y actividades se leen y escriben en Supabase. La facturación del MVP persiste en `localStorage` y puede restablecerse a los datos demo desde la propia pantalla.
+- **Datos reales**: proyectos y actividades se leen y escriben en Supabase. La gestión de actividades del proyecto y la facturación del MVP persisten en `localStorage` y pueden restablecerse a los datos demo desde la propia pantalla.
 
 ---
 
@@ -94,6 +96,8 @@ El script `supabase/projects_module_schema.sql` prepara la extensión de proyect
 - Tablas puente `invoice_milestone_allocations` e `invoice_time_allocations` para facturar hitos y horas sin duplicar información.
 - Vistas `project_task_progress`, `project_milestone_billing`, `project_labor_costs` y `project_financials` con margen y WIP.
 - Triggers de bloqueo para proyectos cerrados, límite diario de horas y liberación de asignaciones al anular facturas.
+
+Mientras no haya credenciales DDL para Supabase, el módulo de actividades del proyecto persiste en `localStorage` (clave `proyectyzr.projects.v1`) con la misma estrategia MVP que la facturación, incluyendo datos demo precargados.
 
 La arquitectura, las reglas de negocio y los flujos del módulo están documentados en [`BILLING.md`](./BILLING.md) y [`PROJECTS_BILLING_ARCHITECTURE.md`](./PROJECTS_BILLING_ARCHITECTURE.md).
 

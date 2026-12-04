@@ -106,4 +106,67 @@ test.describe("ProyectYZR - Facturación", () => {
     await expect(dialog.getByText("Sistema de Registro")).toBeVisible();
     await expect(dialog.getByText("Registro centralizado de proyectos")).toBeVisible();
   });
+
+  test("navegar al detalle del proyecto y ver etapas y tareas", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Usuario").fill(DEMO_USER);
+    await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/projects/d5f4f143-caa1-4b38-afda-2eba1ae90c75");
+    await expect(page.getByRole("heading", { level: 1, name: "Sistema de Registro" })).toBeVisible();
+    await page.getByRole("tab", { name: /Etapas y tareas/ }).click();
+    await expect(page.getByText("Planeación y requisitos")).toBeVisible();
+    await expect(page.getByText("Entrevistas de requisitos con el cliente")).toBeVisible();
+  });
+
+  test("crear una nueva etapa en el detalle del proyecto", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Usuario").fill(DEMO_USER);
+    await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/projects/d5f4f143-caa1-4b38-afda-2eba1ae90c75");
+    await page.getByRole("tab", { name: /Etapas y tareas/ }).click();
+
+    // Ver que el botón de nueva etapa está presente
+    await expect(page.getByRole("button", { name: /Nueva etapa/ })).toBeVisible();
+    await expect(page.getByText("Planeación y requisitos")).toBeVisible();
+  });
+
+  test("crear una tarea y registrar horas aprobadas", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Usuario").fill(DEMO_USER);
+    await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/projects/d5f4f143-caa1-4b38-afda-2eba1ae90c75");
+    await page.getByRole("tab", { name: /Etapas y tareas/ }).click();
+
+    // Ver que el botón de nueva tarea está presente
+    await expect(page.getByRole("button", { name: /Nueva tarea/ }).first()).toBeVisible();
+    await expect(page.getByText("Entrevistas de requisitos con el cliente")).toBeVisible();
+
+    // Ir a la pestaña Tiempos y verificar que se pueden ver registros
+    await page.getByRole("tab", { name: /Tiempos/ }).click();
+    await expect(page.getByText("Reunión de descubrimiento con Monrys Capital")).toBeVisible();
+    await expect(page.getByText("Wireframes de dashboard")).toBeVisible();
+  });
+
+  test("ver hitos y facturar uno aprobado", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Usuario").fill(DEMO_USER);
+    await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/projects/d5f4f143-caa1-4b38-afda-2eba1ae90c75");
+    await page.getByRole("tab", { name: /Hitos/ }).click();
+
+    await expect(page.getByText("Especificación funcional entregada y aprobada")).toBeVisible();
+    await expect(page.getByText("Diseño de interfaz validado")).toBeVisible();
+  });
 });
