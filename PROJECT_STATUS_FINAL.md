@@ -12,14 +12,16 @@
 - Modal flotante reutilizable para crear proyectos, con contraste accesible y cierre por `Escape`/backdrop.
 - CRUD real sobre Supabase/PostgreSQL con RLS y usuario demo.
 - Esquema financiero listo para Supabase en `supabase/billing_schema.sql`, con snapshots, vistas y RLS.
+- Arquitectura de proyectos, hitos, tareas, subtareas, timesheets y presupuesto en `PROJECTS_BILLING_ARCHITECTURE.md` y `supabase/projects_module_schema.sql`.
+- Factura con descripción del proyecto y selector **+ Agregar producto** desde el catálogo, tanto en el formulario como en el detalle.
 - Documentación en `README.md` con objetivo, aporte organizacional, tecnologías, puesta en marcha y notas de producción.
 
 ## Verificación
 
 - `npm run build`: correcto.
-- `npx playwright test`: 11/11 pruebas en verde.
+- `npx playwright test`: 12/12 pruebas en verde.
 - Flujo crear → cambiar estado → eliminar probado y limpio en el directorio de proyectos.
-- Flujo de facturación probado: crear factura, registrar pago y convertir cotización aceptada.
+- Flujo de facturación probado: crear factura, ver descripción del proyecto, agregar producto, registrar pago y convertir cotización aceptada.
 
 ## Nota de persistencia
 

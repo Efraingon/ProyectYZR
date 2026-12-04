@@ -147,3 +147,19 @@ Margen %    = Margen / Cobrado × 100
    de estados y márgenes en cliente.
 5. Mantener la numeración con una función transaccional o secuencia por usuario/año para
    evitar colisiones concurrentes.
+
+## 9. Gestión de proyectos y facturación por hitos/horas
+
+La extensión del módulo de proyectos se documenta en
+[`PROJECTS_BILLING_ARCHITECTURE.md`](./PROJECTS_BILLING_ARCHITECTURE.md) y su DDL en
+[`supabase/projects_module_schema.sql`](./supabase/projects_module_schema.sql).
+
+Puntos de integración que no duplican datos:
+
+- `projects` sigue siendo la fuente del cliente, estado, modalidad y presupuesto.
+- `project_milestones` y `timesheets` se asignan a facturas mediante
+  `invoice_milestone_allocations` e `invoice_time_allocations`.
+- La factura conserva sus líneas snapshot; las tablas puente permiten calcular qué hito u
+  hora ya fue facturado y liberar asignaciones si la factura se anula.
+- En el formulario de factura se muestra la descripción del proyecto seleccionado y el
+  selector **+ Agregar producto** permite incorporar líneas del catálogo sin salir del modal.

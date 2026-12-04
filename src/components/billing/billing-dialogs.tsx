@@ -80,6 +80,16 @@ function emptyLine(): DocumentLine {
   };
 }
 
+const PROJECT_STATUS_LABEL: Record<string, string> = {
+  draft: "Borrador",
+  pending: "Pendiente",
+  active: "En curso",
+  paused: "Pausado",
+  completed: "Completado",
+  cancelled: "Cancelado",
+  archived: "Archivado",
+};
+
 interface ModalShellProps {
   open: boolean;
   onClose: () => void;
@@ -923,9 +933,30 @@ export function DocumentDialog({
   }, [open, initial, isInvoice, clients]);
 
   const totals = documentTotals(lines);
+  const selectedProject = projects.find((project) => project.id === projectId) ?? null;
 
   function updateLine(id: string, patch: Partial<DocumentLine>) {
     setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+  }
+
+  function addProductLine(productId: string) {
+    const product = products.find((item) => item.id === productId);
+    if (!product) return;
+    const nextLine = {
+      id: newLineId(),
+      productId,
+      description: product.name,
+      quantity: 1,
+      unitPrice: product.unitPrice,
+      taxRate: product.taxRate,
+    };
+    setLines((current) => {
+      const empty = current.find(
+        (line) => !line.productId && !line.description.trim() && line.quantity === 1 && line.unitPrice === 0
+      );
+      if (empty) return current.map((line) => (line.id === empty.id ? nextLine : line));
+      return [...current, nextLine];
+    });
   }
 
   function applyProduct(lineId: string, productId: string) {
@@ -1000,6 +1031,7 @@ const title = initial ? `Editar ${initial.number}` : isInvoice ? "Nueva factura"
               <ClientIcon className="h-3.5 w-3.5 text-primary" /> Cliente
             </span>
             <select
+              aria-label="Cliente"
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
               className={inputClass}
@@ -1018,13 +1050,14 @@ const title = initial ? `Editar ${initial.number}` : isInvoice ? "Nueva factura"
               <ProductIcon className="h-3.5 w-3.5 text-accent" /> Proyecto
             </span>
             <select
+              aria-label="Proyecto"
               value={projectId}
               onChange={(event) => setProjectId(event.target.value)}
               className={inputClass}
             >
               <option value="">Sin proyecto</option>
               {projects.map((project) => (
-                <option key={project.id} value={project.id}>
+                <option key={project.id} value={project.id} title={project.description ?? undefined}>
                   {project.name}
                 </option>
               ))}
@@ -1054,16 +1087,74 @@ const title = initial ? `Editar ${initial.number}` : isInvoice ? "Nueva factura"
           </label>
         </div>
 
+        {selectedProject ? (
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--hairline)] bg-background-deep px-4 py-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <FolderIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{selectedProject.name}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {selectedProject.description?.trim() || "Sin descripción registrada para este proyecto."}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+              <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">
+                {PROJECT_STATUS_LABEL[selectedProject.status] ?? selectedProject.status}
+              </span>
+              {selectedProject.start_date ? <span>Inicio {formatDate(selectedProject.start_date)}</span> : null}
+              <a
+                href="/projects"
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent hover:text-accent/80"
+              >
+                Ver proyecto
+              </a>
+            </div>
+          </div>
+        ) : (
+          <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+            Sin proyecto: el documento se factura al cliente, pero no se imputa a la rentabilidad de un proyecto.
+            Puedes crear o revisar proyectos en{" "}
+            <a
+              href="/projects"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:text-secondary"
+            >
+              /projects
+            </a>
+            .
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Líneas</span>
             <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[9px] text-muted-foreground">
               {lines.length}
             </span>
+            <select
+              aria-label="Agregar producto del catálogo"
+              value=""
+              onChange={(event) => addProductLine(event.target.value)}
+              className="h-8 max-w-[230px] rounded-md border border-primary/40 bg-primary/10 px-2 font-mono text-[10px] uppercase tracking-wider text-primary outline-none focus:border-primary"
+            >
+              <option value="">+ Agregar producto</option>
+              {products
+                .filter((product) => product.active)
+                .map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.name} · {formatMoney(product.unitPrice)}
+                  </option>
+                ))}
+            </select>
           </div>
           <label className="flex items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Estado</span>
             <select
+              aria-label="Estado"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
               className="h-9 rounded-md border border-border bg-background-deep px-2 text-xs text-foreground outline-none focus:border-primary"
@@ -1100,6 +1191,7 @@ const title = initial ? `Editar ${initial.number}` : isInvoice ? "Nueva factura"
                       Producto {index + 1}
                     </span>
                     <select
+                      aria-label={`Producto ${index + 1}`}
                       value={line.productId ?? ""}
                       onChange={(event) => applyProduct(line.id, event.target.value)}
                       className={inputClass}
@@ -1233,6 +1325,7 @@ export function InvoiceDetailDialog({
   invoice,
   client,
   projectName,
+  projectDescription,
   payments,
   onClose,
   onAddPayment,
@@ -1243,6 +1336,7 @@ export function InvoiceDetailDialog({
   invoice: Invoice | null;
   client: Client | undefined;
   projectName: string | null;
+  projectDescription: string | null;
   payments: Payment[];
   onClose: () => void;
   onAddPayment: () => void;
@@ -1274,10 +1368,17 @@ export function InvoiceDetailDialog({
             <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Cliente</p>
             <p className="mt-1 text-sm font-semibold text-foreground">{client?.name ?? "Cliente no encontrado"}</p>
             {projectName ? (
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ProductIcon className="h-3.5 w-3.5 text-accent" />
-                {projectName}
-              </p>
+              <div className="mt-1">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <ProductIcon className="h-3.5 w-3.5 text-accent" />
+                  {projectName}
+                </p>
+                {projectDescription ? (
+                  <p className="mt-0.5 max-w-xl text-[11px] leading-relaxed text-muted-foreground">
+                    {projectDescription}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </div>
           <span className={cn("rounded-full border px-3 py-1 font-mono text-[10px]", meta.pill)}>{meta.label}</span>

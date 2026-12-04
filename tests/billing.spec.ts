@@ -28,6 +28,29 @@ test.describe("ProyectYZR - Facturación", () => {
     await expect(page.getByRole("heading", { name: "Estado de facturas" })).toBeVisible();
   });
 
+  test("la factura muestra la descripción del proyecto y agrega productos del catálogo", async ({ page }) => {
+    await loginAndOpenBilling(page);
+
+    await page.getByRole("button", { name: "Nueva factura" }).click();
+    const dialog = page.getByRole("dialog", { name: "Nueva factura" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/Sin proyecto: el documento se factura/)).toBeVisible();
+
+    await dialog.getByLabel("Proyecto", { exact: true }).selectOption({ label: "Sistema de Registro" });
+    await expect(dialog.getByText("Registro centralizado de proyectos")).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Ver proyecto" })).toBeVisible();
+
+    await dialog
+      .getByLabel("Agregar producto del catálogo")
+      .selectOption({ label: "Consultoría estratégica · $45.00" });
+
+    await expect(dialog.getByRole("textbox", { name: "Descripción", exact: true })).toHaveValue(
+      "Consultoría estratégica"
+    );
+    await expect(dialog.getByRole("spinbutton", { name: "Cant." })).toHaveValue("1");
+    await expect(dialog.getByText("$52.20", { exact: true })).toBeVisible();
+  });
+
   test("crear una factura emite numeración y la lista en Facturas", async ({ page }) => {
     await loginAndOpenBilling(page);
 
@@ -35,11 +58,10 @@ test.describe("ProyectYZR - Facturación", () => {
     const dialog = page.getByRole("dialog", { name: "Nueva factura" });
     await expect(dialog).toBeVisible();
 
-    const selects = dialog.locator("select");
-    await selects.nth(0).selectOption({ label: "Monrys Capital" });
-    await selects.nth(1).selectOption({ label: "Sistema de Registro" });
-    await selects.nth(2).selectOption({ label: "Emitida" });
-    await selects.nth(3).selectOption({ label: "Consultoría estratégica" });
+    await dialog.getByLabel("Cliente").selectOption({ label: "Monrys Capital" });
+    await dialog.getByLabel("Proyecto", { exact: true }).selectOption({ label: "Sistema de Registro" });
+    await dialog.getByLabel("Estado", { exact: true }).selectOption({ label: "Emitida" });
+    await dialog.getByLabel("Producto 1", { exact: true }).selectOption({ label: "Consultoría estratégica" });
     await dialog.getByRole("spinbutton", { name: "Cant." }).fill("2");
     await dialog.getByRole("button", { name: "Crear factura" }).click();
 
@@ -82,5 +104,6 @@ test.describe("ProyectYZR - Facturación", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Borrador", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Sistema de Registro")).toBeVisible();
+    await expect(dialog.getByText("Registro centralizado de proyectos")).toBeVisible();
   });
 });

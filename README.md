@@ -46,13 +46,13 @@ En resumen: **centralizar la operación y dar visibilidad del estado real de los
 | UI | **React 19** | Componentes interactivos del dashboard, directorio y modal flotante. |
 | Lenguaje | **TypeScript 7** | Tipado de entidades, acciones y respuestas de Supabase. |
 | Estilos | **Tailwind CSS 3.4** + CSS personalizado | Diseño maximalista con paleta Monrys e IBM Plex Sans/Mono. |
-| Base de datos | **Supabase / PostgreSQL** | Tablas `profiles`, `projects`, `project_activities`, índices y RLS. El esquema de facturación está listo en `supabase/billing_schema.sql`. |
+| Base de datos | **Supabase / PostgreSQL** | Tablas `profiles`, `projects`, `project_activities`, índices y RLS. Los esquemas de facturación y gestión de proyectos están en `supabase/billing_schema.sql` y `supabase/projects_module_schema.sql`. |
 | Persistencia MVP | **localStorage** | El módulo de facturación guarda sus datos en el navegador mientras se habilitan las tablas remotas. |
 | Cliente de datos | **@supabase/supabase-js** | Clientes para servidor y navegador. |
 | Estado del servidor | **TanStack Query v5** | Caché e invalidación después de crear, actualizar o eliminar proyectos. |
 | Autenticación | **Web Crypto API (HMAC-SHA256)** | Token de sesión firmado almacenado en cookie HttpOnly. |
 | Gráficas | **SVG + CSS** | Donuts y barras de proyección, sin dependencias de charting. |
-| Pruebas | **Playwright** | 11 pruebas de acceso, dashboard, gráficas, directorio, facturación, modal y contraste. |
+| Pruebas | **Playwright** | 12 pruebas de acceso, dashboard, gráficas, directorio, facturación, modal y contraste. |
 | Tipografía | **IBM Plex Sans / IBM Plex Mono** | Identidad visual consistente con la paleta de referencia. |
 
 > Zustand y el hook `useSupabase` quedan disponibles para futuras expansiones; el flujo activo usa TanStack Query y acciones de servidor.
@@ -65,6 +65,7 @@ En resumen: **centralizar la operación y dar visibilidad del estado real de los
 - **`/dashboard`**: KPIs, gráficas de torta, proyección de actividades y tabla resumida de proyectos.
 - **`/projects`**: directorio propio con buscador, filtros por estado, vista de tarjetas/lista, iconos y acciones CRUD. Cada tarjeta muestra facturado, cobrado y margen, con enlace directo a su facturación.
 - **`/billing`**: módulo financiero con KPIs, gráfica mensual, distribución de cartera, clientes, catálogo, cotizaciones, facturas, cobros y rentabilidad por proyecto.
+- **Factura con proyecto**: al seleccionar un proyecto se muestra su descripción, estado, fecha de inicio y enlace al proyecto; el selector **+ Agregar producto** incorpora una línea desde el catálogo sin salir de la factura.
 - **Reglas de facturación**: no se edita una factura con pagos, solo se eliminan borradores, no se anula una factura con pagos y solo se convierten cotizaciones aceptadas. La numeración sigue `COT-YYYY-0001` / `FAC-YYYY-0001`.
 - **Modal flotante**: formularios con `role="dialog"`, cierre por `Escape`/backdrop y campos con contraste accesible.
 - **Datos reales**: proyectos y actividades se leen y escriben en Supabase. La facturación del MVP persiste en `localStorage` y puede restablecerse a los datos demo desde la propia pantalla.
@@ -87,7 +88,14 @@ El script `supabase/billing_schema.sql` completa el modelo financiero (ejecutar 
 - Vistas `invoice_balances` (total, pagado, saldo y estado derivado) y `project_profitability` (presupuesto, facturado, cobrado, costos y margen).
 - RLS y permisos con el mismo modo demo que proyectos y actividades.
 
-La arquitectura, las reglas de negocio y los flujos del módulo están documentados en [`BILLING.md`](./BILLING.md).
+El script `supabase/projects_module_schema.sql` prepara la extensión de proyectos (ejecutar después de facturación):
+
+- Etapas, tareas, subtareas, hitos, presupuesto versionado y registro de horas con snapshot de tarifas.
+- Tablas puente `invoice_milestone_allocations` e `invoice_time_allocations` para facturar hitos y horas sin duplicar información.
+- Vistas `project_task_progress`, `project_milestone_billing`, `project_labor_costs` y `project_financials` con margen y WIP.
+- Triggers de bloqueo para proyectos cerrados, límite diario de horas y liberación de asignaciones al anular facturas.
+
+La arquitectura, las reglas de negocio y los flujos del módulo están documentados en [`BILLING.md`](./BILLING.md) y [`PROJECTS_BILLING_ARCHITECTURE.md`](./PROJECTS_BILLING_ARCHITECTURE.md).
 
 ---
 
@@ -102,7 +110,8 @@ cp .env.example .env.local
 # Edita .env.local con tu URL de Supabase, anon key y AUTH_SECRET
 
 # 3. Ejecutar supabase/schema.sql en el SQL Editor de Supabase
-#    y después supabase/billing_schema.sql (opcional para el MVP local)
+#    y después supabase/billing_schema.sql
+#    Opcional: supabase/projects_module_schema.sql para el módulo de proyectos
 
 # 4. Levantar la aplicación
 npm run dev
@@ -124,7 +133,7 @@ npm run build
 npx playwright test
 ```
 
-Resultado esperado: compilación correcta y **11/11 pruebas en verde**.
+Resultado esperado: compilación correcta y **12/12 pruebas en verde**.
 
 ---
 
@@ -137,6 +146,7 @@ Antes de llevar la aplicación a producción se recomienda:
 3. Usar Supabase Auth nativo si se requiere alta de usuarios reales (el proyecto actual usa sesión app-level porque el proyecto Supabase tiene confirmación de correo activa).
 4. Servir bajo HTTPS para que la cookie de sesión tenga `secure: true`.
 5. Ejecutar `supabase/billing_schema.sql` y sustituir la persistencia en `localStorage` por consultas a las tablas financieras cuando haya credenciales con permisos DDL.
+6. Ejecutar `supabase/projects_module_schema.sql` y migrar los estados de proyecto (`pending → draft`, `archived → cancelled`) cuando la UI use el ciclo de vida completo.
 
 ---
 

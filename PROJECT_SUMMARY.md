@@ -29,6 +29,8 @@ Centralizar el registro, seguimiento y proyección de proyectos y actividades en
 
 `supabase/billing_schema.sql` define clientes, productos, cotizaciones, facturas, pagos y gastos, más las vistas de saldo y rentabilidad. El MVP funciona con persistencia local en el navegador y ofrece un botón para restablecer los datos demo.
 
+`supabase/projects_module_schema.sql` prepara etapas, tareas, subtareas, hitos, presupuesto y timesheets, con tablas puente para facturar hitos/horas y vistas de margen y WIP. El diseño funcional está en `PROJECTS_BILLING_ARCHITECTURE.md`.
+
 ## Verificación
 
-`npm run build` y `npx playwright test` pasan correctamente (11/11 pruebas).
+`npm run build` y `npx playwright test` pasan correctamente (12/12 pruebas).

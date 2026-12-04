@@ -1255,6 +1255,9 @@ export function BillingWorkspace({
         projectName={
           detailInvoice?.projectId ? projectsById.get(detailInvoice.projectId)?.name ?? "Proyecto no encontrado" : null
         }
+        projectDescription={
+          detailInvoice?.projectId ? projectsById.get(detailInvoice.projectId)?.description ?? null : null
+        }
         payments={detailInvoice ? paymentsForInvoice(state.payments, detailInvoice.id) : []}
         onClose={() => setDetailInvoice(null)}
         onAddPayment={() => {
