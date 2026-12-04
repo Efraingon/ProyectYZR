@@ -1,15 +1,22 @@
 "use client";
 
 import * as React from "react";
-import { CalendarIcon, CheckIcon, FolderIcon } from "@/components/ui/icons";
+import { CalendarIcon, CheckIcon, FolderIcon, WalletIcon } from "@/components/ui/icons";
 import type { ProjectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useBillingSnapshot } from "@/lib/billing/store";
+import type { Client } from "@/lib/billing/types";
 
 export interface ProjectFormValues {
   name: string;
   description: string;
   status: ProjectStatus;
   start_date: string;
+  end_date: string | null;
+  code: string | null;
+  client_id: string | null;
+  billing_mode: "fixed_price" | "milestones" | "time_materials" | "mixed";
+  budget_amount: number;
 }
 
 const INITIAL_FORM: ProjectFormValues = {
@@ -17,10 +24,25 @@ const INITIAL_FORM: ProjectFormValues = {
   description: "",
   status: "pending",
   start_date: "",
+  end_date: "",
+  code: "",
+  client_id: "",
+  billing_mode: "fixed_price",
+  budget_amount: 0,
 };
 
 const inputClass =
   "h-10 w-full rounded-md border border-border bg-background-deep px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary";
+const areaClass = cn(inputClass, "h-auto min-h-[76px] py-2");
+const labelClass =
+  "flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground";
+
+const BILLING_MODES: { value: "fixed_price" | "milestones" | "time_materials" | "mixed"; label: string }[] = [
+  { value: "fixed_price", label: "Precio fijo" },
+  { value: "milestones", label: "Por hitos" },
+  { value: "time_materials", label: "Por horas" },
+  { value: "mixed", label: "Mixta" },
+];
 
 interface ProjectFormDialogProps {
   open: boolean;
@@ -32,6 +54,7 @@ export function ProjectFormDialog({ open, onClose, onConfirm }: ProjectFormDialo
   const [form, setForm] = React.useState<ProjectFormValues>(INITIAL_FORM);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const billing = useBillingSnapshot();
 
   React.useEffect(() => {
     if (!open) {
@@ -50,12 +73,22 @@ export function ProjectFormDialog({ open, onClose, onConfirm }: ProjectFormDialo
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {
+      setError("El nombre del proyecto es obligatorio.");
+      return;
+    }
 
     setPending(true);
     setError(null);
     try {
-      const saved = await onConfirm({ ...form, name: form.name.trim(), description: form.description.trim() });
+      const saved = await onConfirm({
+        ...form,
+        name: form.name.trim(),
+        description: form.description.trim(),
+        code: (form.code ?? "").trim() || null,
+        client_id: form.client_id || null,
+        budget_amount: form.budget_amount,
+      });
       if (saved) {
         setForm(INITIAL_FORM);
         onClose();
@@ -161,6 +194,91 @@ export function ProjectFormDialog({ open, onClose, onConfirm }: ProjectFormDialo
               />
             </label>
           </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <CalendarIcon className="h-3.5 w-3.5 text-warning" />
+                Fecha de fin
+              </span>
+              <input
+                type="date"
+                value={form.end_date ?? ""}
+                onChange={(event) => setForm({ ...form, end_date: event.target.value })}
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <FolderIcon className="h-3.5 w-3.5 text-primary" />
+                Código
+              </span>
+              <input
+                value={form.code ?? ""}
+                onChange={(event) => setForm({ ...form, code: event.target.value })}
+                className={inputClass}
+                placeholder="PRY-2026-0001"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <CheckIcon className="h-3.5 w-3.5 text-accent" />
+                Cliente
+              </span>
+              <select
+                value={form.client_id ?? ""}
+                onChange={(event) => setForm({ ...form, client_id: event.target.value })}
+                className={inputClass}
+              >
+                <option value="">Sin cliente (interno)</option>
+                {billing.clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <WalletIcon className="h-3.5 w-3.5 text-primary" />
+                Modalidad de facturación
+              </span>
+              <select
+                value={form.billing_mode}
+                onChange={(event) =>
+                  setForm({ ...form, billing_mode: event.target.value as "fixed_price" | "milestones" | "time_materials" | "mixed" })
+                }
+                className={inputClass}
+              >
+                {BILLING_MODES.map((mode) => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <WalletIcon className="h-3.5 w-3.5 text-primary" />
+              Presupuesto aprobado
+            </span>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={form.budget_amount}
+              onChange={(event) => setForm({ ...form, budget_amount: Number(event.target.value) || 0 })}
+              className={inputClass}
+              placeholder="0.00"
+            />
+          </label>
 
           {error ? (
             <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
