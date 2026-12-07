@@ -44,9 +44,9 @@ async function getUserByEmail(email: string) {
     // Supabase no disponible - usar fallback
   }
 
-  // Fallback a cookies
-  const { fallbackGetUserByEmail } = await import("@/lib/user-store");
-  return await fallbackGetUserByEmail(email);
+  // Fallback a archivo (siempre, por si Supabase no lo tiene)
+  const { storeGetUserByEmail } = await import("@/lib/user-store");
+  return await storeGetUserByEmail(email);
 }
 
 async function getUserByUsername(username: string) {
@@ -64,9 +64,9 @@ async function getUserByUsername(username: string) {
     // Supabase no disponible - usar fallback
   }
 
-  // Fallback a cookies
-  const { fallbackGetUserByUsername } = await import("@/lib/user-store");
-  return await fallbackGetUserByUsername(username);
+  // Fallback a archivo (siempre, por si Supabase no lo tiene)
+  const { storeGetUserByUsername } = await import("@/lib/user-store");
+  return await storeGetUserByUsername(username);
 }
 
 async function getUserById(id: string) {
@@ -84,8 +84,8 @@ async function getUserById(id: string) {
     // Supabase no disponible - usar fallback
   }
 
-  const { fallbackGetUserById } = await import("@/lib/user-store");
-  return await fallbackGetUserById(id);
+  const { storeGetUserById } = await import("@/lib/user-store");
+  return await storeGetUserById(id);
 }
 
 async function logAudit(userId: string | null, action: string, details: Record<string, unknown> = {}) {
@@ -193,8 +193,8 @@ export async function loginAction(
       await supabase.from("users").update(updates).eq("id", user.id);
     } catch {
       // Fallback
-      const { fallbackUpdateUser } = await import("@/lib/user-store");
-      await fallbackUpdateUser(user.id, updates as Parameters<typeof fallbackUpdateUser>[1]);
+      const { storeUpdateUser } = await import("@/lib/user-store");
+      await storeUpdateUser(user.id, updates as Parameters<typeof storeUpdateUser>[1]);
     }
 
     try {
@@ -213,8 +213,8 @@ export async function loginAction(
     }).eq("id", user.id);
   } catch {
     // Fallback
-    const { fallbackUpdateUser } = await import("@/lib/user-store");
-    await fallbackUpdateUser(user.id, {
+    const { storeUpdateUser } = await import("@/lib/user-store");
+    await storeUpdateUser(user.id, {
       failed_login_attempts: 0,
       locked_until: null,
       last_login: new Date().toISOString(),
@@ -310,9 +310,9 @@ export async function registerAction(
     emailExists = !!existing;
   } catch {
     // Supabase no disponible - verificar solo en fallback
-    const { fallbackGetUserByUsername, fallbackGetUserByEmail } = await import("@/lib/user-store");
-    usernameExists = !!(await fallbackGetUserByUsername(username));
-    emailExists = !!(await fallbackGetUserByEmail(email));
+    const { storeGetUserByUsername, storeGetUserByEmail } = await import("@/lib/user-store");
+    usernameExists = !!(await storeGetUserByUsername(username));
+    emailExists = !!(await storeGetUserByEmail(email));
   }
 
   if (usernameExists) {
@@ -350,12 +350,12 @@ export async function registerAction(
     if (userError) throw userError;
     newUser = data;
   } catch {
-    // Supabase no disponible - usar fallback cookies
-    const { fallbackCreateUser } = await import("@/lib/user-store");
-    const fallbackUser = await fallbackCreateUser({
+    // Supabase no disponible - usar fallback archivo
+    const { storeCreateUser } = await import("@/lib/user-store");
+    const fallbackUser = await storeCreateUser({
       username,
       email,
-      password_hash: passwordHash,
+      password,
       full_name: fullName,
     });
     newUser = {
@@ -461,8 +461,8 @@ export async function changePasswordAction(
     if (error) throw error;
   } catch {
     // Supabase no disponible - usar fallback
-    const { fallbackUpdateUser } = await import("@/lib/user-store");
-    const updated = await fallbackUpdateUser(session.sub, { password_hash: newPasswordHash });
+    const { storeUpdateUser } = await import("@/lib/user-store");
+    const updated = await storeUpdateUser(session.sub, { password_hash: newPasswordHash });
     if (!updated) {
       return { error: "No se pudo cambiar la contraseña.", success: false };
     }
@@ -729,8 +729,8 @@ export async function adminListUsersAction(): Promise<{ users: Array<{ id: strin
     return { users: data as Array<{ id: string; username: string; email: string; full_name: string; role: string; is_active: boolean; email_verified: boolean; created_at: string; last_login: string | null }>, error: null };
   } catch {
     // Supabase no disponible - usar fallback
-    const { fallbackListUsers } = await import("@/lib/user-store");
-    const users = await fallbackListUsers();
+    const { storeListUsers } = await import("@/lib/user-store");
+    const users = await storeListUsers();
     return {
       users: users.map((u) => ({
         id: u.id,
@@ -765,17 +765,28 @@ export async function adminUpdateUserAction(
     return { error: "Datos incompletos", success: false };
   }
 
-  const supabase = createClient();
-  const { error } = await supabase
-    .from("users")
-    .update({ role, is_active: isActive })
-    .eq("id", userId);
-
-  if (error) {
-    return { error: "No se pudo actualizar el usuario", success: false };
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("users")
+      .update({ role, is_active: isActive })
+      .eq("id", userId);
+    if (error) throw error;
+  } catch {
+    // Fallback
+    const { storeUpdateUser } = await import("@/lib/user-store");
+    const updated = await storeUpdateUser(userId, {
+      role: role as "user" | "admin" | "demo",
+      is_active: isActive,
+    });
+    if (!updated) {
+      return { error: "No se pudo actualizar el usuario", success: false };
+    }
   }
 
-  await logAudit(session.sub, "admin_user_updated", { target_user_id: userId, role, is_active: isActive });
+  try {
+    await logAudit(session.sub, "admin_user_updated", { target_user_id: userId, role, is_active: isActive });
+  } catch { /* ignorar */ }
   return { error: null, success: true };
 }
 
@@ -797,13 +808,71 @@ export async function adminDeleteUserAction(
     return { error: "No puede eliminarse a sí mismo", success: false };
   }
 
-  const supabase = createClient();
-  const { error } = await supabase.from("users").delete().eq("id", userId);
-
-  if (error) {
-    return { error: "No se pudo eliminar el usuario", success: false };
+  try {
+    const supabase = createClient();
+    const { error } = await supabase.from("users").delete().eq("id", userId);
+    if (error) throw error;
+  } catch {
+    // Fallback
+    const { storeDeleteUser } = await import("@/lib/user-store");
+    const deleted = await storeDeleteUser(userId);
+    if (!deleted) {
+      return { error: "No se pudo eliminar el usuario", success: false };
+    }
   }
 
-  await logAudit(session.sub, "admin_user_deleted", { target_user_id: userId });
+  try {
+    await logAudit(session.sub, "admin_user_deleted", { target_user_id: userId });
+  } catch { /* ignorar */ }
+  return { error: null, success: true };
+}
+
+export async function adminCreateUserAction(
+  _previous: { error: string | null; success: boolean },
+  formData: FormData
+): Promise<{ error: string | null; success: boolean }> {
+  const session = await getSession();
+  if (!session || (session.role !== "admin" && session.role !== "demo")) {
+    return { error: "No autorizado", success: false };
+  }
+
+  const username = String(formData.get("username") ?? "").trim().toLowerCase();
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const role = String(formData.get("role") ?? "user") as "user" | "admin" | "demo";
+
+  if (!username || !fullName || !email || !password) {
+    return { error: "Todos los campos son requeridos", success: false };
+  }
+
+  if (username.length < 3) {
+    return { error: "El usuario debe tener al menos 3 caracteres", success: false };
+  }
+
+  if (password.length < 8) {
+    return { error: "La contraseña debe tener al menos 8 caracteres", success: false };
+  }
+
+  // Verificar duplicados
+  const { storeGetUserByUsername, storeGetUserByEmail } = await import("@/lib/user-store");
+  if (await storeGetUserByUsername(username)) {
+    return { error: "Ya existe un usuario con este nombre", success: false };
+  }
+  if (await storeGetUserByEmail(email)) {
+    return { error: "Ya existe un usuario con este email", success: false };
+  }
+
+  try {
+    const { storeCreateUser } = await import("@/lib/user-store");
+    await storeCreateUser({ username, email, password, full_name: fullName, role });
+  } catch {
+    return { error: "No se pudo crear el usuario", success: false };
+  }
+
+  try {
+    await logAudit(session.sub, "admin_user_created", { username, email, role });
+  } catch { /* ignorar */ }
+
   return { error: null, success: true };
 }

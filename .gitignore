@@ -37,3 +37,6 @@ Thumbs.db
 # Local scratch files
 zz-test.txt
 *-screenshot.png
+
+# Local data store (users fallback)
+.data/
