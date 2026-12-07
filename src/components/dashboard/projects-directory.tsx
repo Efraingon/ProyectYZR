@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase/client";
-import { DEMO_USER_ID } from "@/lib/constants";
 import type { Project, ProjectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -72,9 +71,10 @@ function formatDate(value: string | null): string {
 interface ProjectsDirectoryProps {
   initialProjects: Project[];
   activityCounts: Record<string, number>;
+  userId: string;
 }
 
-export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsDirectoryProps) {
+export function ProjectsDirectory({ initialProjects, activityCounts, userId }: ProjectsDirectoryProps) {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -82,12 +82,12 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
   const [view, setView] = React.useState<"grid" | "list">("grid");
 
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
-    queryKey: ["projects-directory", DEMO_USER_ID],
+    queryKey: ["projects-directory", userId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("projects")
         .select("*")
-        .eq("user_id", DEMO_USER_ID)
+        .eq("user_id", userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data as Project[]) ?? [];
@@ -102,11 +102,11 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
     [projects, billing]
   );
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects-directory", DEMO_USER_ID] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects-directory", userId] });
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
-      const { error } = await supabase.from("projects").update({ status }).eq("id", id);
+      const { error } = await supabase.from("projects").update({ status }).eq("id", id).eq("user_id", userId);
       if (error) throw error;
     },
     onSuccess: refresh,
@@ -114,7 +114,7 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("projects").delete().eq("id", id);
+      const { error } = await supabase.from("projects").delete().eq("id", id).eq("user_id", userId);
       if (error) throw error;
     },
     onSuccess: refresh,
@@ -123,11 +123,16 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
   const createProject = useMutation({
     mutationFn: async (values: ProjectFormValues) => {
       const { error } = await supabase.from("projects").insert({
-        user_id: DEMO_USER_ID,
+        user_id: userId,
         name: values.name,
         description: values.description || null,
         status: values.status,
         start_date: values.start_date || null,
+        end_date: values.end_date || null,
+        code: values.code || null,
+        client_id: values.client_id || null,
+        billing_mode: values.billing_mode || "fixed_price",
+        budget_amount: values.budget_amount || 0,
       });
       if (error) throw error;
     },
@@ -279,122 +284,122 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
           {filtered.map((project) => {
             const summary = billingByProject.get(project.id);
             return (
-            <article key={project.id} className="panel relative overflow-hidden p-5">
-              <span className={cn("absolute inset-y-0 left-0 w-1", STATUS_BAR[project.status] ?? "bg-border")} />
-              <div className="flex items-start justify-between gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
-                  <FolderIcon className="h-5 w-5" />
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Cambiar estado de ${project.name}`}
-                  disabled={updateStatus.isPending}
-                  onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors disabled:opacity-50",
-                    STATUS_PILL[project.status] ?? "border-border bg-muted text-muted-foreground"
-                  )}
-                >
-                  {STATUS_LABEL[project.status] ?? project.status}
-                </button>
-              </div>
-
-              <Link
-                href={`/projects/${project.id}`}
-                className="mt-4 flex items-center gap-2 text-base font-semibold text-foreground hover:text-secondary"
-              >
-                <FolderIcon className="h-4 w-4 text-primary" />
-                {project.name}
-              </Link>
-              <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-muted-foreground">
-                {project.description ?? "Sin descripción registrada."}
-              </p>
-
-              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 font-mono text-[10px]">
-                <span className="flex items-center gap-1.5 text-muted-foreground">
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                  {formatDate(project.start_date)}
-                </span>
-                <span className="flex items-center gap-1.5 text-muted-foreground">
-                  <ActivityIcon className="h-3.5 w-3.5" />
-                  {activityCounts[project.id] ?? 0} actividades
-                </span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-3 gap-2 rounded-md border border-[var(--hairline)] bg-background-deep p-2.5">
-                <div>
-                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Facturado</p>
-                  <p className="mt-1 truncate font-mono text-[11px] font-semibold text-primary">
-                    {formatMoney(summary?.invoiced ?? 0)}
-                  </p>
-                </div>
-                <div>
-                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Cobrado</p>
-                  <p className="mt-1 truncate font-mono text-[11px] font-semibold text-success">
-                    {formatMoney(summary?.collected ?? 0)}
-                  </p>
-                </div>
-                <div>
-                  <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Margen</p>
-                  <p
+              <article key={project.id} className="panel relative overflow-hidden p-5">
+                <span className={cn("absolute inset-y-0 left-0 w-1", STATUS_BAR[project.status] ?? "bg-border")} />
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
+                    <FolderIcon className="h-5 w-5" />
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Cambiar estado de ${project.name}`}
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
                     className={cn(
-                      "mt-1 truncate font-mono text-[11px] font-semibold",
-                      (summary?.margin ?? 0) >= 0 ? "text-accent" : "text-destructive"
+                      "rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors disabled:opacity-50",
+                      STATUS_PILL[project.status] ?? "border-border bg-muted text-muted-foreground"
                     )}
                   >
-                    {formatMoney(summary?.margin ?? 0)}
-                  </p>
+                    {STATUS_LABEL[project.status] ?? project.status}
+                  </button>
                 </div>
-              </div>
 
-              <div className="mt-4">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={cn("h-full", STATUS_BAR[project.status] ?? "bg-border")}
-                    style={{ width: project.status === "completed" ? "100%" : project.status === "active" ? "60%" : "25%" }}
-                  />
-                </div>
-                <p className="mt-1.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-                  Creado {formatDate(project.created_at)}
-                </p>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                 <Link
                   href={`/projects/${project.id}`}
-                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                  className="mt-4 flex items-center gap-2 text-base font-semibold text-foreground hover:text-secondary"
                 >
-                  <ActivityIcon className="h-3.5 w-3.5" />
-                  Actividades
+                  <FolderIcon className="h-4 w-4 text-primary" />
+                  {project.name}
                 </Link>
-                <Link
-                  href={`/billing?project=${project.id}`}
-                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
-                >
-                  <BillingIcon className="h-3.5 w-3.5" />
-                  Facturación
-                </Link>
-                <button
-                  type="button"
-                  aria-label={`Avanzar estado de ${project.name}`}
-                  disabled={updateStatus.isPending}
-                  onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
-                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary disabled:opacity-50"
-                >
-                  Avanzar
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={removeProject.isPending}
-                  onClick={() => removeProject.mutate(project.id)}
-                  className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:text-destructive disabled:opacity-50"
-                >
-                  <TrashIcon className="h-3.5 w-3.5" />
-                  Eliminar
-                </button>
-              </div>
-            </article>
+                <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-muted-foreground">
+                  {project.description ?? "Sin descripción registrada."}
+                </p>
+
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 font-mono text-[10px]">
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <CalendarIcon className="h-3.5 w-3.5" />
+                    {formatDate(project.start_date)}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <ActivityIcon className="h-3.5 w-3.5" />
+                    {activityCounts[project.id] ?? 0} actividades
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 rounded-md border border-[var(--hairline)] bg-background-deep p-2.5">
+                  <div>
+                    <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Facturado</p>
+                    <p className="mt-1 truncate font-mono text-[11px] font-semibold text-primary">
+                      {formatMoney(summary?.invoiced ?? 0)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Cobrado</p>
+                    <p className="mt-1 truncate font-mono text-[11px] font-semibold text-success">
+                      {formatMoney(summary?.collected ?? 0)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[8px] uppercase tracking-wider text-muted-foreground">Margen</p>
+                    <p
+                      className={cn(
+                        "mt-1 truncate font-mono text-[11px] font-semibold",
+                        (summary?.margin ?? 0) >= 0 ? "text-accent" : "text-destructive"
+                      )}
+                    >
+                      {formatMoney(summary?.margin ?? 0)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn("h-full", STATUS_BAR[project.status] ?? "bg-border")}
+                      style={{ width: project.status === "completed" ? "100%" : project.status === "active" ? "60%" : "25%" }}
+                    />
+                  </div>
+                  <p className="mt-1.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                    Creado {formatDate(project.created_at)}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                  >
+                    <ActivityIcon className="h-3.5 w-3.5" />
+                    Actividades
+                  </Link>
+                  <Link
+                    href={`/billing?project=${project.id}`}
+                    className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
+                  >
+                    <BillingIcon className="h-3.5 w-3.5" />
+                    Facturación
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Avanzar estado de ${project.name}`}
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
+                    className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary disabled:opacity-50"
+                  >
+                    Avanzar
+                    <ArrowRightIcon className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={removeProject.isPending}
+                    onClick={() => removeProject.mutate(project.id)}
+                    className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:text-destructive disabled:opacity-50"
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                    Eliminar
+                  </button>
+                </div>
+              </article>
             );
           })}
         </section>
@@ -415,87 +420,87 @@ export function ProjectsDirectory({ initialProjects, activityCounts }: ProjectsD
               {filtered.map((project) => {
                 const summary = billingByProject.get(project.id);
                 return (
-                <tr key={project.id} className="border-b border-border/70 last:border-0 hover:bg-primary/[0.04]">
-                  <td className="px-5 py-4">
-                    <Link
-                      href={`/projects/${project.id}`}
-                      className="flex items-center gap-2.5 font-medium text-foreground hover:text-secondary"
-                    >
-                      <span className="flex h-8 w-8 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
-                        <FolderIcon className="h-4 w-4" />
-                      </span>
-                      {project.name}
-                    </Link>
-                    {project.description ? (
-                      <span className="mt-1 block text-xs text-muted-foreground">{project.description}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 font-mono text-[10px]",
-                        STATUS_PILL[project.status] ?? "border-border bg-muted text-muted-foreground"
-                      )}
-                    >
-                      {STATUS_LABEL[project.status] ?? project.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 font-mono text-[11px] text-muted-foreground">
-                    {activityCounts[project.id] ?? 0}
-                  </td>
-                  <td className="px-5 py-4 font-mono text-[11px] text-muted-foreground">
-                    {formatDate(project.start_date)}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className="block font-mono text-[11px] text-primary">
-                      {formatMoney(summary?.invoiced ?? 0)} facturado
-                    </span>
-                    <span
-                      className={cn(
-                        "mt-0.5 block font-mono text-[10px]",
-                        (summary?.margin ?? 0) >= 0 ? "text-success" : "text-destructive"
-                      )}
-                    >
-                      {formatMoney(summary?.margin ?? 0)} margen
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-right">
-                    <div className="flex items-center justify-end gap-4">
+                  <tr key={project.id} className="border-b border-border/70 last:border-0 hover:bg-primary/[0.04]">
+                    <td className="px-5 py-4">
                       <Link
                         href={`/projects/${project.id}`}
-                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                        className="flex items-center gap-2.5 font-medium text-foreground hover:text-secondary"
                       >
-                        <ActivityIcon className="h-3.5 w-3.5" />
-                        Actividades
+                        <span className="flex h-8 w-8 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
+                          <FolderIcon className="h-4 w-4" />
+                        </span>
+                        {project.name}
                       </Link>
-                      <Link
-                        href={`/billing?project=${project.id}`}
-                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
+                      {project.description ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">{project.description}</span>
+                      ) : null}
+                    </td>
+                    <td className="px-5 py-4">
+                      <span
+                        className={cn(
+                          "rounded-full border px-2.5 py-1 font-mono text-[10px]",
+                          STATUS_PILL[project.status] ?? "border-border bg-muted text-muted-foreground"
+                        )}
                       >
-                        <BillingIcon className="h-3.5 w-3.5" />
-                        Facturación
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={updateStatus.isPending}
-                        onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
-                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary disabled:opacity-50"
+                        {STATUS_LABEL[project.status] ?? project.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 font-mono text-[11px] text-muted-foreground">
+                      {activityCounts[project.id] ?? 0}
+                    </td>
+                    <td className="px-5 py-4 font-mono text-[11px] text-muted-foreground">
+                      {formatDate(project.start_date)}
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className="block font-mono text-[11px] text-primary">
+                        {formatMoney(summary?.invoiced ?? 0)} facturado
+                      </span>
+                      <span
+                        className={cn(
+                          "mt-0.5 block font-mono text-[10px]",
+                          (summary?.margin ?? 0) >= 0 ? "text-success" : "text-destructive"
+                        )}
                       >
-                        <ArrowRightIcon className="h-3.5 w-3.5" />
-                        Estado
-                      </button>
-                      <button
-                        type="button"
-                        disabled={removeProject.isPending}
-                        onClick={() => removeProject.mutate(project.id)}
-                        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:text-destructive disabled:opacity-50"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5" />
-                        Eliminar
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                        {formatMoney(summary?.margin ?? 0)} margen
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-4">
+                        <Link
+                          href={`/projects/${project.id}`}
+                          className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary"
+                        >
+                          <ActivityIcon className="h-3.5 w-3.5" />
+                          Actividades
+                        </Link>
+                        <Link
+                          href={`/billing?project=${project.id}`}
+                          className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent hover:text-accent/80"
+                        >
+                          <BillingIcon className="h-3.5 w-3.5" />
+                          Facturación
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={updateStatus.isPending}
+                          onClick={() => updateStatus.mutate({ id: project.id, status: nextStatus(project.status) })}
+                          className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-primary hover:text-secondary disabled:opacity-50"
+                        >
+                          <ArrowRightIcon className="h-3.5 w-3.5" />
+                          Estado
+                        </button>
+                        <button
+                          type="button"
+                          disabled={removeProject.isPending}
+                          onClick={() => removeProject.mutate(project.id)}
+                          className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:text-destructive disabled:opacity-50"
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" />
+                          Eliminar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
                 );
               })}
             </tbody>

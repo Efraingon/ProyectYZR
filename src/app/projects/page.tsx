@@ -1,6 +1,5 @@
 import { requireSession } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { DEMO_USER_ID } from "@/lib/constants";
 import type { Project, ProjectActivity } from "@/lib/types";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ProjectsDirectory } from "@/components/dashboard/projects-directory";
@@ -9,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
   const session = await requireSession();
+  const userId = session.sub;
 
   let projects: Project[] = [];
   let activityCounts: Record<string, number> = {};
@@ -19,7 +19,7 @@ export default async function ProjectsPage() {
     const { data, error: dbError } = await supabase
       .from("projects")
       .select("*")
-      .eq("user_id", DEMO_USER_ID)
+      .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
     if (dbError) throw dbError;
@@ -74,7 +74,7 @@ export default async function ProjectsPage() {
               No se pudieron cargar los datos: {error}
             </div>
           ) : null}
-          <ProjectsDirectory initialProjects={projects} activityCounts={activityCounts} />
+          <ProjectsDirectory initialProjects={projects} activityCounts={activityCounts} userId={userId} />
         </main>
       </div>
     </div>
