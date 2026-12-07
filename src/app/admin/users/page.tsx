@@ -226,6 +226,6 @@ export function AdminUsersPage() {
   );
 }
 
-export default async function AdminUsersPageWrapper() {
+export default function AdminUsersPageWrapper() {
   return <AdminUsersPage />;
 }
