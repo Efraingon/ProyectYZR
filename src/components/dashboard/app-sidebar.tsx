@@ -20,7 +20,7 @@ const NAV_ITEMS: { key: ActiveSection; href: string; label: string; icon: typeof
   { key: "facturacion", href: "/billing", label: "Facturación", icon: BillingIcon, index: "03" },
   { key: "analitica", href: "/dashboard#analitica", label: "Analítica", icon: AnalyticsIcon, index: "04" },
   { key: "perfil", href: "/profile", label: "Mi perfil", icon: UserIcon, index: "05", roles: ["user", "admin", "demo"] },
-  { key: "admin", href: "/admin/users", label: "Admin usuarios", icon: ShieldIcon, index: "06", roles: ["admin"] },
+  { key: "admin", href: "/admin/users", label: "Admin usuarios", icon: ShieldIcon, index: "06", roles: ["admin", "demo"] },
 ];
 
 interface AppSidebarProps {

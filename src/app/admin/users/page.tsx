@@ -8,6 +8,7 @@ import { adminListUsersAction, adminUpdateUserAction, adminDeleteUserAction } fr
 
 interface User {
   id: string;
+  username: string;
   email: string;
   full_name: string;
   role: string;
@@ -144,6 +145,7 @@ export function AdminUsersPage() {
           <thead>
             <tr className="border-b border-border bg-background-deep">
               <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Usuario</th>
+              <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Nombre</th>
               <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Email</th>
               <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Rol</th>
               <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Estado</th>
@@ -156,6 +158,7 @@ export function AdminUsersPage() {
           <tbody>
             {state.users.map((user) => (
               <tr key={user.id} className="border-b border-border/70">
+                <td className="px-4 py-3 font-mono text-sm text-primary">{user.username || "—"}</td>
                 <td className="px-4 py-3 font-medium">{user.full_name}</td>
                 <td className="px-4 py-3 text-sm text-muted-foreground">{user.email}</td>
                 <td className="px-4 py-3">

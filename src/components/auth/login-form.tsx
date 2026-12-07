@@ -27,7 +27,7 @@ export function LoginForm() {
     <form action={formAction} className="space-y-5">
       <div className="space-y-2">
         <label htmlFor="username" className="block font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-          Usuario
+          Usuario o correo
         </label>
         <input
           id="username"
@@ -37,7 +37,7 @@ export function LoginForm() {
           defaultValue="demo"
           required
           className="h-11 w-full rounded-md border border-border bg-background-deep px-3 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-          placeholder="demo"
+          placeholder="demo o usuario@empresa.com"
         />
       </div>
 

@@ -61,7 +61,7 @@ create policy "Admins read all audit logs" on public.user_audit_logs
   using (
     exists (
       select 1 from public.users
-      where id = public.app_uid() and role = 'admin'
+      where id = public.app_uid() and role in ('admin', 'demo')
     )
   );
 

@@ -11,8 +11,9 @@ async function login(page: Page, username = DEMO_USER, password = DEMO_PASSWORD)
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
-async function registerUser(page: Page, userData: { fullName: string; email: string; password: string }) {
+async function registerUser(page: Page, userData: { username: string; fullName: string; email: string; password: string }) {
   await page.goto("/register");
+  await page.getByLabel("Usuario").fill(userData.username);
   await page.getByLabel("Nombre completo").fill(userData.fullName);
   await page.getByLabel("Correo electrónico").fill(userData.email);
   await page.getByLabel("Contraseña", { exact: true }).fill(userData.password);
@@ -32,6 +33,7 @@ test.describe("ProyectYZR - Módulos de Usuarios y Navegación", () => {
 
   test("registro de nuevo usuario funciona y redirige a dashboard", async ({ page }) => {
     const testUser = {
+      username: `user${Date.now()}`,
       fullName: "Usuario Test",
       email: `test${Date.now()}@example.com`,
       password: "password123",
@@ -39,7 +41,7 @@ test.describe("ProyectYZR - Módulos de Usuarios y Navegación", () => {
     await registerUser(page, testUser);
     
     // Verificar que está en dashboard y puede navegar
-    await expect(page.getByRole("heading", { name: "Resumen" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Centro de control" })).toBeVisible();
   });
 
   test("sidebar muestra navegación según rol", async ({ page }) => {
@@ -52,8 +54,8 @@ test.describe("ProyectYZR - Módulos de Usuarios y Navegación", () => {
     await expect(page.getByRole("link", { name: "Facturación" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Analítica" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Mi perfil" })).toBeVisible();
-    // Demo NO debe ver admin
-    await expect(page.getByRole("link", { name: "Admin usuarios" })).not.toBeVisible();
+    // Demo ahora SÍ ve admin (es superusuario de prueba)
+    await expect(page.getByRole("link", { name: "Admin usuarios" })).toBeVisible();
   });
 
   test("acceso a perfil de usuario", async ({ page }) => {
@@ -74,28 +76,30 @@ test.describe("ProyectYZR - Módulos de Usuarios y Navegación", () => {
     await login(page);
     await page.goto("/profile");
     
-    // Cambiar contraseña
-    await page.getByLabel("Contraseña actual").fill("proyectyzr2026");
-    await page.getByLabel("Nueva contraseña", { exact: true }).fill("nuevapass123");
-    await page.getByLabel("Confirmar nueva contraseña").fill("nuevapass123");
-    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    // Cambiar contraseña - usar el formulario de contraseña específicamente
+    const passwordForm = page.locator("form").filter({ hasText: "Contraseña actual" });
+    await passwordForm.getByLabel("Contraseña actual").fill("proyectyzr2026");
+    await passwordForm.getByLabel("Nueva contraseña", { exact: true }).fill("nuevapass123");
+    await passwordForm.getByLabel("Confirmar nueva contraseña").fill("nuevapass123");
+    await passwordForm.getByRole("button", { name: "Guardar cambios" }).click();
     
     await expect(page.getByText("Contraseña actualizada correctamente")).toBeVisible();
   });
 
-  test("acceso a admin usuarios solo para admins", async ({ page }) => {
-    // Demo no es admin, no debe ver el link
+  test("acceso a admin usuarios para demo (superusuario)", async ({ page }) => {
+    // Demo SÍ ve el link de admin
     await login(page);
-    await expect(page.getByRole("link", { name: "Admin usuarios" })).not.toBeVisible();
+    await expect(page.getByRole("link", { name: "Admin usuarios" })).toBeVisible();
     
-    // Acceso directo debe fallar (redirigir o 403)
+    // Acceso directo funciona
     await page.goto("/admin/users");
-    // Debe redirigir o mostrar error
-    await expect(page).not.toHaveURL("/admin/users");
+    await expect(page).toHaveURL("/admin/users");
+    await expect(page.getByRole("heading", { name: "Administración de usuarios" })).toBeVisible();
   });
 
   test("registro y login de nuevo usuario", async ({ page }) => {
     const testUser = {
+      username: `user${Date.now()}`,
       fullName: "Nuevo Usuario",
       email: `nuevo${Date.now()}@test.com`,
       password: "password123",
@@ -108,11 +112,11 @@ test.describe("ProyectYZR - Módulos de Usuarios y Navegación", () => {
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL("/login");
     
-    // Login con nuevo usuario
-    await login(page, testUser.email, testUser.password);
+    // Login con nuevo usuario (usando username)
+    await login(page, testUser.username, testUser.password);
     
     // Verificar que ve su dashboard
-    await expect(page.getByRole("heading", { name: "Resumen" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Centro de control" })).toBeVisible();
   });
 
   test("solicitud de reset de contraseña", async ({ page }) => {

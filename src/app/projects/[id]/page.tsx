@@ -61,7 +61,7 @@ export default function ProjectsDetailPage() {
   if (!hydrated) {
     return (
       <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-        <AppSidebar active="proyectos" session={{ name: "Usuario Demo", email: "demo@proyectos.local" }} />
+        <AppSidebar active="proyectos" session={{ name: "Usuario Demo", email: "demo@proyectos.local", role: "demo" }} />
         <div className="min-w-0 p-10">
           <p className="text-muted-foreground">Cargando proyecto…</p>
         </div>
@@ -71,7 +71,7 @@ export default function ProjectsDetailPage() {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-      <AppSidebar active="proyectos" session={{ name: "Usuario Demo", email: "demo@proyectos.local" }} />
+      <AppSidebar active="proyectos" session={{ name: "Usuario Demo", email: "demo@proyectos.local", role: "demo" }} />
 
       <div className="min-w-0">
         <header className="flex h-[60px] items-center justify-between border-b border-[var(--hairline)] bg-card/70 px-6 backdrop-blur-sm lg:px-10">

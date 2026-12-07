@@ -28,6 +28,24 @@ export function RegisterForm() {
   return (
     <form action={formAction} className="space-y-5">
       <div className="space-y-2">
+        <label htmlFor="username" className="block font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+          Usuario
+        </label>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          autoComplete="username"
+          required
+          minLength={3}
+          maxLength={30}
+          className="h-11 w-full rounded-md border border-border bg-background-deep px-3 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+          placeholder="juanperez"
+        />
+        <p className="font-mono text-[10px] text-muted-foreground">Mínimo 3 caracteres. Será tu usuario para iniciar sesión.</p>
+      </div>
+
+      <div className="space-y-2">
         <label htmlFor="full_name" className="block font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
           Nombre completo
         </label>

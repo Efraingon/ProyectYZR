@@ -6,10 +6,11 @@
 -- Tabla de usuarios con credenciales
 create table if not exists public.users (
   id uuid primary key default public.app_uuid(),
+  username text unique,
   email text unique not null,
   password_hash text not null,
   full_name text not null,
-  role text not null default 'user' check (role in ('user', 'admin')),
+  role text not null default 'user' check (role in ('user', 'admin', 'demo')),
   is_active boolean not null default true,
   created_at timestamp with time zone default timezone('utc'::text, now()),
   updated_at timestamp with time zone default timezone('utc'::text, now())
@@ -20,6 +21,7 @@ alter table public.profiles add column if not exists user_id uuid references pub
 
 -- Índices
 create index if not exists idx_users_email on public.users (email);
+create index if not exists idx_users_username on public.users (username);
 create index if not exists idx_profiles_user_id on public.profiles (user_id);
 
 -- Row Level Security
@@ -45,9 +47,10 @@ comment on column public.users.password_hash is 'Hash SHA-256 con salt';
 comment on column public.profiles.user_id is 'FK opcional a usuarios registrados';
 
 -- Usuario demo (ya existe en profiles, crear entrada en users si no existe)
-insert into public.users (id, email, password_hash, full_name, role, is_active, created_at)
+insert into public.users (id, username, email, password_hash, full_name, role, is_active, created_at)
 values (
   '00000000-0000-0000-0000-000000000000'::uuid,
+  'demo',
   'demo@proyectos.com',
   -- Hash de 'proyectyzr2026' con salt fijo para demo (solo desarrollo)
   'sha256:$salt$demo$e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
