@@ -9,7 +9,8 @@ export type Session = {
   sub: string;
   email: string;
   name: string;
-  role: "demo" | "admin";
+  role: "demo" | "admin" | "user";
+  email_verified: boolean;
   /** Expiration time in epoch milliseconds. */
   exp: number;
 };
