@@ -718,6 +718,12 @@ export async function adminListUsersAction(): Promise<{ users: Array<{ id: strin
     return { users: [], error: "No autorizado" };
   }
 
+  // Siempre listar desde el archivo local (fuente de verdad del fallback)
+  const { storeListUsers } = await import("@/lib/user-store");
+  const fileUsers = await storeListUsers();
+
+  // Intentar también Supabase y combinar
+  let supabaseUsers: Array<{ id: string; username: string; email: string; full_name: string; role: string; is_active: boolean; email_verified: boolean; created_at: string; last_login: string | null }> = [];
   try {
     const supabase = createClient();
     const { data, error } = await supabase
@@ -725,14 +731,20 @@ export async function adminListUsersAction(): Promise<{ users: Array<{ id: strin
       .select("id, username, email, full_name, role, is_active, email_verified, created_at, last_login")
       .order("created_at", { ascending: false });
 
-    if (error) throw error;
-    return { users: data as Array<{ id: string; username: string; email: string; full_name: string; role: string; is_active: boolean; email_verified: boolean; created_at: string; last_login: string | null }>, error: null };
+    if (!error && data) {
+      supabaseUsers = data as typeof supabaseUsers;
+    }
   } catch {
-    // Supabase no disponible - usar fallback
-    const { storeListUsers } = await import("@/lib/user-store");
-    const users = await storeListUsers();
-    return {
-      users: users.map((u) => ({
+    // Supabase no disponible - ignorar
+  }
+
+  // Combinar: archivo + Supabase, sin duplicados por id
+  const seen = new Set<string>();
+  const combined: typeof supabaseUsers = [];
+  for (const u of [...fileUsers, ...supabaseUsers]) {
+    if (!seen.has(u.id)) {
+      seen.add(u.id);
+      combined.push({
         id: u.id,
         username: u.username,
         email: u.email,
@@ -742,10 +754,11 @@ export async function adminListUsersAction(): Promise<{ users: Array<{ id: strin
         email_verified: u.email_verified,
         created_at: u.created_at,
         last_login: u.last_login,
-      })),
-      error: null,
-    };
+      });
+    }
   }
+
+  return { users: combined, error: null };
 }
 
 export async function adminUpdateUserAction(

@@ -184,30 +184,45 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
 }
 
 export function AdminUsersPage() {
-  const [state, formAction] = useActionState(adminListUsersAction, { users: [], error: null });
-  const [isPending, startTransition] = React.useTransition();
+  const [users, setUsers] = React.useState<User[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(true);
 
-  // Cargar usuarios inicialmente
+  const loadUsers = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await adminListUsersAction();
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setUsers(result.users);
+        setError(null);
+      }
+    } catch (e) {
+      setError("Error al cargar usuarios");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
-    startTransition(() => {
-      const fd = new FormData();
-      // @ts-expect-error - formAction de useActionState acepta FormData
-      formAction(fd);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    loadUsers();
+  }, [loadUsers]);
 
-  const refresh = React.useCallback(() => {
-    startTransition(() => {
-      const fd = new FormData();
-      // @ts-expect-error - formAction de useActionState acepta FormData
-      formAction(fd);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = loadUsers;
 
-  if (state.error) {
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    );
+  }
+
+  if (error) {
     return (
       <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-        {state.error}
+        {error}
       </div>
     );
   }
@@ -218,7 +233,7 @@ export function AdminUsersPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Administración de usuarios</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {state.users.length} usuario(s) registrado(s)
+            {users.length} usuario(s) registrado(s)
           </p>
         </div>
       </div>
@@ -240,7 +255,7 @@ export function AdminUsersPage() {
             </tr>
           </thead>
           <tbody>
-            {state.users.map((user) => (
+            {users.map((user) => (
               <tr key={user.id} className="border-b border-border/70">
                 <td className="px-4 py-3 font-mono text-sm text-primary">{user.username || "—"}</td>
                 <td className="px-4 py-3 font-medium">{user.full_name}</td>
@@ -268,7 +283,7 @@ export function AdminUsersPage() {
         </table>
       </div>
 
-      {state.users.length === 0 && (
+      {users.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">No hay usuarios registrados</div>
       )}
     </div>
