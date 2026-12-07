@@ -185,16 +185,24 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
 
 export function AdminUsersPage() {
   const [state, formAction] = useActionState(adminListUsersAction, { users: [], error: null });
-  const [refreshKey, setRefreshKey] = React.useState(0);
+  const [isPending, startTransition] = React.useTransition();
 
-  // Disparar carga inicial y refrescos
+  // Cargar usuarios inicialmente
   React.useEffect(() => {
-    const fd = new FormData();
-    // @ts-expect-error - formAction de useActionState acepta FormData
-    formAction(fd);
-  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    startTransition(() => {
+      const fd = new FormData();
+      // @ts-expect-error - formAction de useActionState acepta FormData
+      formAction(fd);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refresh = React.useCallback(() => setRefreshKey((k) => k + 1), []);
+  const refresh = React.useCallback(() => {
+    startTransition(() => {
+      const fd = new FormData();
+      // @ts-expect-error - formAction de useActionState acepta FormData
+      formAction(fd);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (state.error) {
     return (
