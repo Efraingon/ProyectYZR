@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { LoginForm } from "@/components/auth/login-form";
@@ -52,6 +53,13 @@ export default async function LoginPage() {
           <div className="mt-8">
             <LoginForm />
           </div>
+
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            ¿No tienes cuenta?{" "}
+            <Link href="/register" className="text-primary hover:underline font-medium">
+              Crear cuenta
+            </Link>
+          </p>
 
           <div className="mt-7 rounded-lg border border-[var(--hairline)] bg-background-deep p-4 text-xs leading-relaxed text-muted-foreground">
             <p className="font-mono text-[10px] uppercase tracking-widest text-primary">Acceso demo</p>

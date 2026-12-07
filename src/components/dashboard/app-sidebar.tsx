@@ -7,24 +7,35 @@ import {
   LogoutIcon,
   ProjectsIcon,
   UserIcon,
+  SettingsIcon,
+  ShieldIcon,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
-type ActiveSection = "resumen" | "proyectos" | "facturacion" | "analitica";
+type ActiveSection = "resumen" | "proyectos" | "facturacion" | "analitica" | "perfil" | "admin";
 
-const NAV_ITEMS: { key: ActiveSection; href: string; label: string; icon: typeof DashboardIcon; index: string }[] = [
+const NAV_ITEMS: { key: ActiveSection; href: string; label: string; icon: typeof DashboardIcon; index: string; roles?: string[] }[] = [
   { key: "resumen", href: "/dashboard#resumen", label: "Resumen", icon: DashboardIcon, index: "01" },
   { key: "proyectos", href: "/projects", label: "Proyectos", icon: ProjectsIcon, index: "02" },
   { key: "facturacion", href: "/billing", label: "Facturación", icon: BillingIcon, index: "03" },
   { key: "analitica", href: "/dashboard#analitica", label: "Analítica", icon: AnalyticsIcon, index: "04" },
+  { key: "perfil", href: "/profile", label: "Mi perfil", icon: UserIcon, index: "05", roles: ["user", "admin", "demo"] },
+  { key: "admin", href: "/admin/users", label: "Admin usuarios", icon: ShieldIcon, index: "06", roles: ["admin"] },
 ];
 
 interface AppSidebarProps {
   active: ActiveSection;
-  session: { name: string; email: string };
+  session: { name: string; email: string; role: string };
 }
 
 export function AppSidebar({ active, session }: AppSidebarProps) {
+  const userRole = session.role ?? "user";
+  
+  // Filtrar items según el rol del usuario
+  const filteredNavItems = NAV_ITEMS.filter((item) => 
+    !item.roles || item.roles.includes(userRole)
+  );
+
   return (
     <aside className="hairline-grid flex flex-col border-b border-[var(--hairline)] bg-[hsl(var(--background-deep))] lg:min-h-screen lg:border-b-0 lg:border-r">
       <div className="flex h-[60px] items-center gap-3 border-b border-[var(--hairline)] px-6">
@@ -40,7 +51,7 @@ export function AppSidebar({ active, session }: AppSidebarProps) {
       <nav aria-label="Navegación principal" className="flex-1 px-4 py-7">
         <p className="px-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Workspace</p>
         <div className="mt-4 space-y-2">
-          {NAV_ITEMS.map((item) => {
+          {filteredNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.key === active;
             return (

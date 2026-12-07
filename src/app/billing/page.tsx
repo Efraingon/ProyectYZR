@@ -22,7 +22,7 @@ export default async function BillingPage({
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-      <AppSidebar active="facturacion" session={{ name: session.name, email: session.email }} />
+      <AppSidebar active="facturacion" session={{ name: session.name, email: session.email, role: session.role }} />
 
       <div className="min-w-0">
         <header className="flex h-[60px] items-center justify-between border-b border-[var(--hairline)] bg-card/70 px-6 backdrop-blur-sm lg:px-10">
