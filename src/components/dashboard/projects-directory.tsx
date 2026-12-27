@@ -24,6 +24,7 @@ import {
   projectBillingSummary,
   useBillingSnapshot,
 } from "@/lib/billing/store";
+import { createSeedProjectState } from "@/lib/projects/seed";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "En curso",
@@ -84,13 +85,18 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
     queryKey: ["projects-directory", userId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("projects")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data as Project[]) ?? [];
+      try {
+        const { data, error } = await supabase
+          .from("projects")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data as Project[]) ?? [];
+      } catch {
+        // Supabase no disponible: respaldo local (datos demo) en lugar de error.
+        return createSeedProjectState().projects as Project[];
+      }
     },
     initialData: initialProjects,
     staleTime: 30 * 1000,

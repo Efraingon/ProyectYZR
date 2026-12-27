@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import type { Project, ProjectActivity } from "@/lib/types";
+import { createClient, fetchDemoProjects } from "@/lib/supabase/server";
+import type { ProjectActivity } from "@/lib/types";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ProjectsDirectory } from "@/components/dashboard/projects-directory";
 
@@ -10,23 +10,15 @@ export default async function ProjectsPage() {
   const session = await requireSession();
   const userId = session.sub;
 
-  let projects: Project[] = [];
+  // fetchDemoProjects degrada a los proyectos demo locales si Supabase no responde.
+  const { projects, error } = await fetchDemoProjects(userId);
+
+  // Conteo de actividades (best-effort): si Supabase no responde, queda en 0.
   let activityCounts: Record<string, number> = {};
-  let error: string | null = null;
-
-  try {
-    const supabase = createClient();
-    const { data, error: dbError } = await supabase
-      .from("projects")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false });
-
-    if (dbError) throw dbError;
-    projects = (data as Project[]) ?? [];
-
-    if (projects.length > 0) {
-      const { data: activityData, error: activityError } = await supabase
+  if (projects.length > 0) {
+    try {
+      const supabase = createClient();
+      const { data: activityData } = await supabase
         .from("project_activities")
         .select("id, project_id, completed, created_at")
         .in(
@@ -34,7 +26,6 @@ export default async function ProjectsPage() {
           projects.map((project) => project.id)
         );
 
-      if (activityError) throw activityError;
       activityCounts = (activityData as Pick<ProjectActivity, "id" | "project_id">[])?.reduce<Record<string, number>>(
         (acc, activity) => {
           acc[activity.project_id] = (acc[activity.project_id] ?? 0) + 1;
@@ -42,9 +33,9 @@ export default async function ProjectsPage() {
         },
         {}
       ) ?? {};
+    } catch {
+      // Supabase no disponible: el conteo de actividades se mantiene en 0.
     }
-  } catch (err) {
-    error = err instanceof Error ? err.message : "Error al cargar los proyectos";
   }
 
   return (

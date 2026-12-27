@@ -11,6 +11,8 @@ export const supabase = createSupabaseClient(url, anonKey, {
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
+  // Degradar rápido cuando Supabase no resuelve (sin reintentos de8s+).
+  db: { retry: false, timeout: 4000 },
 });
 
 export type { Session, User };
