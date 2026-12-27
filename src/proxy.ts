@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-token";
 
-const protectedPrefixes = ["/dashboard", "/projects", "/billing", "/profile", "/admin"];
+const protectedPrefixes = ["/dashboard", "/projects", "/billing", "/profile", "/admin", "/users"];
 
 /**
  * Optimistic redirect only. The real session check is repeated in the
@@ -42,5 +42,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/register", "/dashboard/:path*", "/projects/:path*", "/billing/:path*", "/profile/:path*", "/admin/:path*"],
+  matcher: ["/", "/login", "/register", "/dashboard/:path*", "/projects/:path*", "/billing/:path*", "/profile/:path*", "/admin/:path*", "/users/:path*"],
 };

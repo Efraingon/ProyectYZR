@@ -10,6 +10,7 @@ import {
   type Session,
 } from "@/lib/auth-token";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import type { DirectoryUser } from "@/lib/user-directory";
 import { randomBytes } from "crypto";
 
 export type LoginState = { error: string | null };
@@ -712,51 +713,27 @@ async function getSession(): Promise<Session | null> {
 }
 
 // Admin actions
-export async function adminListUsersAction(): Promise<{ users: Array<{ id: string; username: string; email: string; full_name: string; role: string; is_active: boolean; email_verified: boolean; created_at: string; last_login: string | null }>; error: string | null }> {
+export async function adminListUsersAction(): Promise<{ users: DirectoryUser[]; error: string | null }> {
   const session = await getSession();
   if (!session || (session.role !== "admin" && session.role !== "demo")) {
     return { users: [], error: "No autorizado" };
   }
 
-  // Siempre listar desde el archivo local (fuente de verdad del fallback)
-  const { storeListUsers } = await import("@/lib/user-store");
-  const fileUsers = await storeListUsers();
+  const { collectDirectoryUsers } = await import("@/lib/user-directory");
+  const combined = await collectDirectoryUsers();
 
-  // Intentar también Supabase y combinar
-  let supabaseUsers: Array<{ id: string; username: string; email: string; full_name: string; role: string; is_active: boolean; email_verified: boolean; created_at: string; last_login: string | null }> = [];
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("users")
-      .select("id, username, email, full_name, role, is_active, email_verified, created_at, last_login")
-      .order("created_at", { ascending: false });
+  return { users: combined, error: null };
+}
 
-    if (!error && data) {
-      supabaseUsers = data as typeof supabaseUsers;
-    }
-  } catch {
-    // Supabase no disponible - ignorar
+/** Directorio de usuarios: visible para cualquier sesión autenticada. */
+export async function directoryListUsersAction(): Promise<{ users: DirectoryUser[]; error: string | null }> {
+  const session = await getSession();
+  if (!session) {
+    return { users: [], error: "No autorizado" };
   }
 
-  // Combinar: archivo + Supabase, sin duplicados por id
-  const seen = new Set<string>();
-  const combined: typeof supabaseUsers = [];
-  for (const u of [...fileUsers, ...supabaseUsers]) {
-    if (!seen.has(u.id)) {
-      seen.add(u.id);
-      combined.push({
-        id: u.id,
-        username: u.username,
-        email: u.email,
-        full_name: u.full_name,
-        role: u.role,
-        is_active: u.is_active,
-        email_verified: u.email_verified,
-        created_at: u.created_at,
-        last_login: u.last_login,
-      });
-    }
-  }
+  const { collectDirectoryUsers } = await import("@/lib/user-directory");
+  const combined = await collectDirectoryUsers();
 
   return { users: combined, error: null };
 }

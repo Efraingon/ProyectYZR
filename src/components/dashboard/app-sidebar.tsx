@@ -7,20 +7,22 @@ import {
   LogoutIcon,
   ProjectsIcon,
   UserIcon,
+  UsersIcon,
   SettingsIcon,
   ShieldIcon,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
-type ActiveSection = "resumen" | "proyectos" | "facturacion" | "analitica" | "perfil" | "admin";
+type ActiveSection = "resumen" | "proyectos" | "facturacion" | "analitica" | "usuarios" | "perfil" | "admin";
 
 const NAV_ITEMS: { key: ActiveSection; href: string; label: string; icon: typeof DashboardIcon; index: string; roles?: string[] }[] = [
   { key: "resumen", href: "/dashboard#resumen", label: "Resumen", icon: DashboardIcon, index: "01" },
   { key: "proyectos", href: "/projects", label: "Proyectos", icon: ProjectsIcon, index: "02" },
   { key: "facturacion", href: "/billing", label: "Facturación", icon: BillingIcon, index: "03" },
   { key: "analitica", href: "/dashboard#analitica", label: "Analítica", icon: AnalyticsIcon, index: "04" },
-  { key: "perfil", href: "/profile", label: "Mi perfil", icon: UserIcon, index: "05", roles: ["user", "admin", "demo"] },
-  { key: "admin", href: "/admin/users", label: "Admin usuarios", icon: ShieldIcon, index: "06", roles: ["admin", "demo"] },
+  { key: "usuarios", href: "/users", label: "Usuarios", icon: UsersIcon, index: "05" },
+  { key: "perfil", href: "/profile", label: "Mi perfil", icon: UserIcon, index: "06", roles: ["user", "admin", "demo"] },
+  { key: "admin", href: "/admin/users", label: "Admin usuarios", icon: ShieldIcon, index: "07", roles: ["admin", "demo"] },
 ];
 
 interface AppSidebarProps {

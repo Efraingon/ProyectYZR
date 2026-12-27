@@ -65,6 +65,17 @@ export function UserIcon(props: IconProps) {
   );
 }
 
+export function UsersIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 5.4a3.5 3.5 0 0 1 0 5.2" />
+      <path d="M18.5 14.6a6.5 6.5 0 0 1 3 5.4" />
+    </Svg>
+  );
+}
+
 export function LogoutIcon(props: IconProps) {
   return (
     <Svg {...props}>
