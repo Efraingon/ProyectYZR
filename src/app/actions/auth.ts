@@ -844,8 +844,29 @@ export async function adminCreateUserAction(
     return { error: "La contraseña debe tener al menos 8 caracteres", success: false };
   }
 
-  // Verificar duplicados
+  // Verificar duplicados en Supabase y en el archivo local
   const { storeGetUserByUsername, storeGetUserByEmail } = await import("@/lib/user-store");
+  try {
+    const supabase = createClient();
+    const { data: existingUsername } = await supabase
+      .from("users")
+      .select("id")
+      .eq("username", username)
+      .maybeSingle();
+    if (existingUsername) {
+      return { error: "Ya existe un usuario con este nombre", success: false };
+    }
+    const { data: existingEmail } = await supabase
+      .from("users")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+    if (existingEmail) {
+      return { error: "Ya existe un usuario con este email", success: false };
+    }
+  } catch {
+    // Supabase no disponible - se verifica solo en el archivo
+  }
   if (await storeGetUserByUsername(username)) {
     return { error: "Ya existe un usuario con este nombre", success: false };
   }
@@ -853,11 +874,56 @@ export async function adminCreateUserAction(
     return { error: "Ya existe un usuario con este email", success: false };
   }
 
+  // Crear usuario: Supabase primero, fallback a archivo local (nunca lanza 500)
+  let createdInSupabase = false;
+  let createdUserId: string | null = null;
   try {
-    const { storeCreateUser } = await import("@/lib/user-store");
-    await storeCreateUser({ username, email, password, full_name: fullName, role });
+    const supabase = createClient();
+    const passwordHash = await hashPassword(password);
+    const { data, error: userError } = await supabase
+      .from("users")
+      .insert({
+        username,
+        email,
+        password_hash: passwordHash,
+        full_name: fullName,
+        role,
+        is_active: true,
+        email_verified: false,
+      })
+      .select("id")
+      .maybeSingle();
+    if (userError) throw userError;
+    createdInSupabase = true;
+    createdUserId = data?.id ?? null;
   } catch {
-    return { error: "No se pudo crear el usuario", success: false };
+    // Supabase no disponible - se usará el fallback archivo
+  }
+
+  if (!createdInSupabase) {
+    try {
+      const { storeCreateUser } = await import("@/lib/user-store");
+      const created = await storeCreateUser({ username, email, password, full_name: fullName, role });
+      createdUserId = created.id;
+    } catch {
+      return { error: "No se pudo crear el usuario", success: false };
+    }
+  }
+
+  // Perfil asociado (best-effort, solo si Supabase está disponible)
+  if (createdUserId) {
+    try {
+      const supabase = createClient();
+      await supabase.from("profiles").insert({
+        id: createdUserId,
+        full_name: fullName,
+        email,
+        role,
+        user_id: createdUserId,
+      });
+    } catch {
+      // Ignorar si Supabase no disponible
+    }
   }
 
   try {
