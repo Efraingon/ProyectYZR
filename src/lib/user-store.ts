@@ -1,14 +1,42 @@
 /**
- * Almacén de usuarios persistente en archivo (servidor).
- * Compartido entre todos los navegadores (a diferencia de cookies).
- * Fallback cuando Supabase no está disponible.
+ * Almacén de usuarios.
+ *
+ * - En local: persiste en `./.data/users.json` (directorio escribible).
+ * - En Vercel/serverless: el directorio del proyecto es de **solo lectura**, así
+ *   que se usa `/tmp` (escribible por instancia) y se mantiene una copia en
+ *   memoria como último recurso.
+ *
+ * Regla clave: **ninguna operación de almacenamiento lanza excepciones**. El
+ * almacén degrada (memoria) en lugar de provocar un 500 en las Server Actions.
+ *
+ * Limitación serverless: `/tmp` es efímero (por instancia de lambda). Los
+ * usuarios sembrados (demo/admin) se regeneran en cada arranque en frío; los
+ * usuarios creados en tiempo de ejecución solo viven mientras la instancia esté
+ * caliente. Para persistencia real multi-instancia hay que conectar una base de
+ * datos (Supabase restaurado, Vercel KV/Blob/Postgres, etc.).
  */
 
 import { promises as fs } from "fs";
 import path from "path";
+import os from "os";
 import { hashPassword } from "@/lib/password";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+/**
+ * Resuelve el directorio de datos según el entorno.
+ * Vercel inyecta `process.env.VERCEL=1` y monta el proyecto como solo lectura.
+ */
+function resolveDataDir(): string {
+  // Override explícito (tests / despliegues personalizados).
+  if (process.env.USER_STORE_DATA_DIR) {
+    return process.env.USER_STORE_DATA_DIR;
+  }
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), "proyectyzr");
+  }
+  return path.join(process.cwd(), ".data");
+}
+
+const DATA_DIR = resolveDataDir();
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 
 export interface StoredUser {
@@ -26,31 +54,53 @@ export interface StoredUser {
   locked_until: string | null;
 }
 
-async function ensureDataDir(): Promise<void> {
+/**
+ * Caché en memoria: respaldo cuando el filesystem no es escribible (serverless)
+ * y acelerador de lecturas repetidas dentro de la misma instancia.
+ */
+let memoryUsers: StoredUser[] | null = null;
+
+/** Crea el directorio si hace falta. Devuelve si es escribible (nunca lanza). */
+async function ensureDataDir(): Promise<boolean> {
   try {
     await fs.mkdir(DATA_DIR, { recursive: true });
+    return true;
   } catch {
-    // Ya existe
+    return false;
   }
 }
 
+/** Lee los usuarios: primero el archivo; si no existe/legible, la memoria. */
 async function readUsers(): Promise<StoredUser[]> {
-  await ensureDataDir();
   try {
     const raw = await fs.readFile(USERS_FILE, "utf-8");
-    const users = JSON.parse(raw);
-    return Array.isArray(users) ? users : [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      memoryUsers = parsed as StoredUser[];
+      return memoryUsers;
+    }
   } catch {
-    return [];
+    // Sin archivo o ilegible -> se cae a la memoria
+  }
+  return memoryUsers ?? [];
+}
+
+/**
+ * Escribe los usuarios. Siempre guarda la copia en memoria e intenta el archivo;
+ * si el filesystem no es escribible, se queda solo en memoria (nunca lanza).
+ */
+async function writeUsers(users: StoredUser[]): Promise<void> {
+  memoryUsers = users;
+  const writable = await ensureDataDir();
+  if (!writable) return;
+  try {
+    await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), "utf-8");
+  } catch {
+    // FS no escribible (serverless): se conserva únicamente en memoria
   }
 }
 
-async function writeUsers(users: StoredUser[]): Promise<void> {
-  await ensureDataDir();
-  await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), "utf-8");
-}
-
-/** Sembrar usuarios iniciales si el archivo está vacío. */
+/** Sembrar usuarios iniciales si el almacén está vacío. Nunca lanza. */
 export async function seedUsersIfEmpty(): Promise<void> {
   const users = await readUsers();
   if (users.length > 0) return;
