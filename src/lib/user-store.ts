@@ -1,19 +1,19 @@
 /**
- * Almacén de usuarios.
+ * Almacén de usuarios con backend seleccionable y degradación segura.
  *
- * - En local: persiste en `./.data/users.json` (directorio escribible).
- * - En Vercel/serverless: el directorio del proyecto es de **solo lectura**, así
- *   que se usa `/tmp` (escribible por instancia) y se mantiene una copia en
- *   memoria como último recurso.
+ * Orden de preferencia:
+ *  1. **Upstash Redis** (persistente y compartido entre instancias) — se activa
+ *     automáticamente cuando existen `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`
+ *     (los inyecta la integración de Redis del Marketplace de Vercel).
+ *  2. **Archivo** (`./.data/users.json` en local; `/tmp/...` en Vercel) — respaldo.
+ *  3. **Memoria** — último recurso.
  *
- * Regla clave: **ninguna operación de almacenamiento lanza excepciones**. El
- * almacén degrada (memoria) en lugar de provocar un 500 en las Server Actions.
+ * Regla clave: **ninguna operación lanza excepciones**. Si Redis o el archivo
+ * fallan, se degrada al siguiente nivel en vez de provocar un 500.
  *
- * Limitación serverless: `/tmp` es efímero (por instancia de lambda). Los
- * usuarios sembrados (demo/admin) se regeneran en cada arranque en frío; los
- * usuarios creados en tiempo de ejecución solo viven mientras la instancia esté
- * caliente. Para persistencia real multi-instancia hay que conectar una base de
- * datos (Supabase restaurado, Vercel KV/Blob/Postgres, etc.).
+ * Seguridad: los tokens de Redis/Upstash son secretos del servidor (nunca se
+ * exponen al navegador), a diferencia de la anon key de Supabase. Por eso Redis
+ * es el backend adecuado para guardar hashes de contraseña.
  */
 
 import { promises as fs } from "fs";
@@ -21,12 +21,14 @@ import path from "path";
 import os from "os";
 import { hashPassword } from "@/lib/password";
 
+/** Clave única bajo la cual se guarda el array de usuarios en Redis. */
+const REDIS_KEY = "proyectyzr:users";
+
 /**
- * Resuelve el directorio de datos según el entorno.
+ * Resuelve el directorio de datos del respaldo en archivo.
  * Vercel inyecta `process.env.VERCEL=1` y monta el proyecto como solo lectura.
  */
 function resolveDataDir(): string {
-  // Override explícito (tests / despliegues personalizados).
   if (process.env.USER_STORE_DATA_DIR) {
     return process.env.USER_STORE_DATA_DIR;
   }
@@ -54,13 +56,38 @@ export interface StoredUser {
   locked_until: string | null;
 }
 
-/**
- * Caché en memoria: respaldo cuando el filesystem no es escribible (serverless)
- * y acelerador de lecturas repetidas dentro de la misma instancia.
- */
+/** Caché en memoria: respaldo y acelerador dentro de la misma instancia. */
 let memoryUsers: StoredUser[] | null = null;
 
-/** Crea el directorio si hace falta. Devuelve si es escribible (nunca lanza). */
+/** Subconjunto mínimo del cliente Redis/Upstash que usamos. */
+interface MinimalRedis {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: string): Promise<unknown>;
+}
+
+let redisClient: MinimalRedis | null | undefined;
+
+/**
+ * Devuelve el cliente Redis si está configurado (tokens del servidor presentes).
+ * Carga el paquete de forma diferida y nunca lanza: ante cualquier fallo devuelve
+ * null para que el llamador caiga al respaldo en archivo/memoria.
+ */
+async function getRedis(): Promise<MinimalRedis | null> {
+  if (redisClient !== undefined) return redisClient;
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+    redisClient = null;
+    return null;
+  }
+  try {
+    const mod = await import("@upstash/redis");
+    redisClient = mod.Redis.fromEnv() as unknown as MinimalRedis;
+  } catch {
+    redisClient = null;
+  }
+  return redisClient;
+}
+
+/** Crea el directorio del archivo si hace falta. Devuelve si es escribible. */
 async function ensureDataDir(): Promise<boolean> {
   try {
     await fs.mkdir(DATA_DIR, { recursive: true });
@@ -70,8 +97,34 @@ async function ensureDataDir(): Promise<boolean> {
   }
 }
 
-/** Lee los usuarios: primero el archivo; si no existe/legible, la memoria. */
+/** Lee los usuarios: Redis -> archivo -> memoria. Nunca lanza. */
 async function readUsers(): Promise<StoredUser[]> {
+  // 1) Redis (fuente de verdad persistente cuando está configurado)
+  const redis = await getRedis();
+  if (redis) {
+    try {
+      const raw = await redis.get(REDIS_KEY);
+      let parsed: unknown = raw;
+      if (typeof raw === "string") {
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          parsed = null;
+        }
+      }
+      if (Array.isArray(parsed)) {
+        memoryUsers = parsed as StoredUser[];
+        return memoryUsers;
+      }
+      // Redis disponible pero aún vacío
+      return memoryUsers ?? [];
+    } catch {
+      // Redis falló -> memoria (no se toca el archivo en serverless)
+      return memoryUsers ?? [];
+    }
+  }
+
+  // 2) Archivo -> 3) memoria
   try {
     const raw = await fs.readFile(USERS_FILE, "utf-8");
     const parsed = JSON.parse(raw);
@@ -80,23 +133,36 @@ async function readUsers(): Promise<StoredUser[]> {
       return memoryUsers;
     }
   } catch {
-    // Sin archivo o ilegible -> se cae a la memoria
+    // sin archivo o ilegible
   }
   return memoryUsers ?? [];
 }
 
 /**
- * Escribe los usuarios. Siempre guarda la copia en memoria e intenta el archivo;
- * si el filesystem no es escribible, se queda solo en memoria (nunca lanza).
+ * Escribe los usuarios en todos los niveles disponibles: memoria (siempre),
+ * Redis (si está configurado) y archivo (si es escribible). Nunca lanza.
  */
 async function writeUsers(users: StoredUser[]): Promise<void> {
   memoryUsers = users;
+
+  // 1) Redis
+  const redis = await getRedis();
+  if (redis) {
+    try {
+      await redis.set(REDIS_KEY, JSON.stringify(users));
+      return; // persistencia lograda
+    } catch {
+      // Redis falló -> se intenta el archivo y, sino, queda en memoria
+    }
+  }
+
+  // 2) Archivo
   const writable = await ensureDataDir();
   if (!writable) return;
   try {
     await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), "utf-8");
   } catch {
-    // FS no escribible (serverless): se conserva únicamente en memoria
+    // FS no escribible: se conserva únicamente en memoria
   }
 }
 
