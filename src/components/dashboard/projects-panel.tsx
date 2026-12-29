@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { DEMO_USER_ID } from "@/lib/constants";
+import { useCurrentUserId } from "@/components/user-scope";
 import {
   readProjectState,
   writeProjectState,
@@ -54,13 +55,14 @@ interface ProjectsPanelProps {
 export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const userId = useCurrentUserId();
   const [showCreate, setShowCreate] = React.useState(false);
 
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
-    queryKey: ["dashboard-projects", DEMO_USER_ID],
+    queryKey: ["dashboard-projects", userId],
     // Fuente local (localStorage): sin llamadas a Supabase desde el navegador.
     // staleTime 0 => siempre relee localStorage al montar.
-    queryFn: async () => readProjectState().projects as Project[],
+    queryFn: async () => readProjectState(userId).projects as Project[],
     initialData: initialProjects,
     staleTime: 0,
   });
@@ -72,8 +74,8 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
-      const state = readProjectState();
-      writeProjectState({
+      const state = readProjectState(userId);
+      writeProjectState(userId, {
         ...state,
         projects: state.projects.map((p) =>
           p.id === id ? { ...p, status, updated_at: todayISOProjects() } : p
@@ -85,7 +87,7 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      writeProjectState(applyRemove(readProjectState(), "projects", id));
+      writeProjectState(userId, applyRemove(readProjectState(userId), "projects", id));
     },
     onSuccess: refresh,
   });
@@ -94,7 +96,7 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
     mutationFn: async (values: ProjectFormValues) => {
       const project = saveProject(
         {
-          user_id: DEMO_USER_ID,
+          user_id: userId ?? DEMO_USER_ID,
           name: values.name,
           description: values.description || null,
           status: values.status,
@@ -107,7 +109,7 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
         },
         null
       );
-      writeProjectState(applySaveProject(readProjectState(), project));
+      writeProjectState(userId, applySaveProject(readProjectState(userId), project));
     },
     onSuccess: refresh,
   });

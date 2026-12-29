@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/lib/types";
+import { useProjectSnapshot } from "@/lib/projects/store";
 import type {
   BillingState,
   Client,
@@ -108,13 +109,13 @@ interface QuoteRow {
 }
 
 export function BillingWorkspace({
-  projects,
   initialProjectId = "all",
 }: {
-  projects: Project[];
   initialProjectId?: string;
 }) {
   const { state, setState, reset } = useBillingStore();
+  // Proyectos del usuario actual (localStorage por usuario), no del servidor.
+  const projects = useProjectSnapshot().projects as Project[];
   const [tab, setTab] = React.useState<TabKey>(initialProjectId !== "all" ? "facturas" : "resumen");
   const [search, setSearch] = React.useState("");
   const [invoiceStatus, setInvoiceStatus] = React.useState<"all" | InvoiceComputedStatus>("all");

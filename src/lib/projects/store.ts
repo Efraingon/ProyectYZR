@@ -32,6 +32,8 @@ import type {
   TimesheetStatus,
 } from "@/lib/projects/types";
 import { createSeedProjectState as createSeedData } from "@/lib/projects/seed";
+import { DEMO_USER_ID } from "@/lib/constants";
+import { useCurrentUserId } from "@/components/user-scope";
 import {
   documentTotals,
   formatDate,
@@ -215,13 +217,41 @@ const EMPTY_COST_RATE: EmployeeCostRate = {
 /* Persistencia                                                       */
 /* ------------------------------------------------------------------ */
 
-export function readProjectState(): ProjectState {
-  if (typeof window === "undefined") return createSeedData();
+/** Clave de localStorage específica del usuario (aislamiento por cuenta). */
+function projectsKey(userId: string | null): string {
+  return userId ? `${PROJECTS_STORAGE_KEY}.${userId}` : PROJECTS_STORAGE_KEY;
+}
+
+/** Estado vacío (usuarios nuevos: empiezan sin registros). */
+function emptyProjectState(): ProjectState {
+  return {
+    version: 1,
+    projects: [],
+    stages: [],
+    tasks: [],
+    subtasks: [],
+    milestones: [],
+    timesheets: [],
+    budgets: [],
+    budget_items: [],
+    cost_rates: [],
+    milestone_allocations: [],
+    time_allocations: [],
+  };
+}
+
+/** Estado inicial según el usuario: el demo recibe datos de ejemplo; el resto, vacío. */
+function initialProjectState(userId: string | null): ProjectState {
+  return userId === DEMO_USER_ID ? createSeedData() : emptyProjectState();
+}
+
+export function readProjectState(userId: string | null): ProjectState {
+  if (typeof window === "undefined") return initialProjectState(userId);
   try {
-    const raw = window.localStorage.getItem(PROJECTS_STORAGE_KEY);
-    if (!raw) return createSeedData();
+    const raw = window.localStorage.getItem(projectsKey(userId));
+    if (!raw) return initialProjectState(userId);
     const parsed = JSON.parse(raw) as Partial<ProjectState>;
-    if (parsed.version !== 1) return createSeedData();
+    if (parsed.version !== 1) return initialProjectState(userId);
     return {
       version: 1,
       projects: parsed.projects ?? [],
@@ -237,47 +267,49 @@ export function readProjectState(): ProjectState {
       time_allocations: parsed.time_allocations ?? [],
     };
   } catch {
-    return createSeedData();
+    return initialProjectState(userId);
   }
 }
 
-export function writeProjectState(state: ProjectState): void {
+export function writeProjectState(userId: string | null, state: ProjectState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(projectsKey(userId), JSON.stringify(state));
   } catch {
     // El navegador puede bloquear localStorage; la sesión sigue en memoria.
   }
 }
 
 export function useProjectStore() {
-  const [state, setState] = React.useState<ProjectState>(() => createSeedData());
+  const userId = useCurrentUserId();
+  const [state, setState] = React.useState<ProjectState>(() => initialProjectState(userId));
   const [hydrated, setHydrated] = React.useState(false);
 
   React.useEffect(() => {
-    setState(readProjectState());
+    setState(readProjectState(userId));
     setHydrated(true);
-  }, []);
+  }, [userId]);
 
   React.useEffect(() => {
-    if (hydrated) writeProjectState(state);
-  }, [state, hydrated]);
+    if (hydrated) writeProjectState(userId, state);
+  }, [state, hydrated, userId]);
 
   const reset = React.useCallback(() => {
-    const seed = createSeedData();
+    const seed = initialProjectState(userId);
     setState(seed);
-    writeProjectState(seed);
-  }, []);
+    writeProjectState(userId, seed);
+  }, [userId]);
 
   return { state, setState, hydrated, reset };
 }
 
 /** Versión de solo lectura para pantallas que solo resumen. */
 export function useProjectSnapshot(): ProjectState {
-  const [state, setState] = React.useState<ProjectState>(() => createSeedData());
+  const userId = useCurrentUserId();
+  const [state, setState] = React.useState<ProjectState>(() => initialProjectState(userId));
   React.useEffect(() => {
-    setState(readProjectState());
-  }, []);
+    setState(readProjectState(userId));
+  }, [userId]);
   return state;
 }
 

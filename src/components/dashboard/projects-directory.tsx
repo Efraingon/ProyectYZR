@@ -93,7 +93,7 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
     // Fuente local (localStorage): sin llamadas a Supabase desde el navegador.
     // staleTime 0 => siempre relee localStorage al montar (el initialData del
     // servidor es solo para el primer paint; la fuente de verdad es el cliente).
-    queryFn: async () => readProjectState().projects as Project[],
+    queryFn: async () => readProjectState(userId).projects as Project[],
     initialData: initialProjects,
     staleTime: 0,
   });
@@ -108,8 +108,8 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
-      const state = readProjectState();
-      writeProjectState({
+      const state = readProjectState(userId);
+      writeProjectState(userId, {
         ...state,
         projects: state.projects.map((p) =>
           p.id === id ? { ...p, status, updated_at: todayISOProjects() } : p
@@ -121,7 +121,7 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      writeProjectState(applyRemove(readProjectState(), "projects", id));
+      writeProjectState(userId, applyRemove(readProjectState(userId), "projects", id));
     },
     onSuccess: refresh,
   });
@@ -143,7 +143,7 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
         },
         null
       );
-      writeProjectState(applySaveProject(readProjectState(), project));
+      writeProjectState(userId, applySaveProject(readProjectState(userId), project));
     },
     onSuccess: refresh,
   });

@@ -1,6 +1,4 @@
 import { requireSession } from "@/lib/auth";
-import { fetchDemoProjects } from "@/lib/supabase/server";
-import { DEMO_USER_ID } from "@/lib/constants";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { BillingWorkspace } from "@/components/billing/billing-workspace";
 
@@ -12,13 +10,9 @@ export default async function BillingPage({
   searchParams: Promise<{ project?: string | string[] }>;
 }) {
   const session = await requireSession();
-  const { projects, error } = await fetchDemoProjects(DEMO_USER_ID);
   const params = await searchParams;
   const requestedProject = typeof params.project === "string" ? params.project : null;
-  const initialProjectId =
-    requestedProject && projects.some((project) => project.id === requestedProject)
-      ? requestedProject
-      : "all";
+  const initialProjectId = requestedProject ?? "all";
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
@@ -46,13 +40,7 @@ export default async function BillingPage({
         </header>
 
         <main className="px-6 py-8 lg:px-10 lg:py-10">
-          {error ? (
-            <div className="panel mb-6 border-l-4 border-l-destructive p-4 text-sm text-destructive">
-              No se pudieron cargar los proyectos: {error}. La facturación demo sigue disponible, pero
-              no podrá vincularse a proyectos hasta recuperar la conexión.
-            </div>
-          ) : null}
-          <BillingWorkspace projects={projects} initialProjectId={initialProjectId} />
+          <BillingWorkspace initialProjectId={initialProjectId} />
         </main>
       </div>
     </div>

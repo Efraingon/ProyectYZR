@@ -5,6 +5,8 @@ import {
   BILLING_STORAGE_KEY,
   createSeedBilling,
 } from "@/lib/billing/seed";
+import { DEMO_USER_ID } from "@/lib/constants";
+import { useCurrentUserId } from "@/components/user-scope";
 import type {
   BillingState,
   DocumentLine,
@@ -240,17 +242,36 @@ export function topClients(state: BillingState, limit = 5) {
     .slice(0, limit);
 }
 
-export function readBillingState(): BillingState {
-  if (typeof window === "undefined") return createSeedBilling();
+/** Clave de localStorage específica del usuario (aislamiento por cuenta). */
+function billingKey(userId: string | null): string {
+  return userId ? `${BILLING_STORAGE_KEY}.${userId}` : BILLING_STORAGE_KEY;
+}
+
+/** Estado vacío (usuarios nuevos: empiezan sin registros). */
+function emptyBillingState(): BillingState {
+  return {
+    version: 1,
+    clients: [],
+    products: [],
+    quotes: [],
+    invoices: [],
+    payments: [],
+    expenses: [],
+  };
+}
+
+/** Estado inicial según el usuario: el demo recibe datos de ejemplo; el resto, vacío. */
+function initialBillingState(userId: string | null): BillingState {
+  return userId === DEMO_USER_ID ? createSeedBilling() : emptyBillingState();
+}
+
+export function readBillingState(userId: string | null): BillingState {
+  if (typeof window === "undefined") return initialBillingState(userId);
   try {
-    const raw = window.localStorage.getItem(BILLING_STORAGE_KEY);
-    if (!raw) {
-      const seed = createSeedBilling();
-      window.localStorage.setItem(BILLING_STORAGE_KEY, JSON.stringify(seed));
-      return seed;
-    }
+    const raw = window.localStorage.getItem(billingKey(userId));
+    if (!raw) return initialBillingState(userId);
     const parsed = JSON.parse(raw) as Partial<BillingState>;
-    if (parsed.version !== 1) return createSeedBilling();
+    if (parsed.version !== 1) return initialBillingState(userId);
     return {
       version: 1,
       clients: parsed.clients ?? [],
@@ -261,47 +282,49 @@ export function readBillingState(): BillingState {
       expenses: parsed.expenses ?? [],
     };
   } catch {
-    return createSeedBilling();
+    return initialBillingState(userId);
   }
 }
 
-export function writeBillingState(state: BillingState): void {
+export function writeBillingState(userId: string | null, state: BillingState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(BILLING_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(billingKey(userId), JSON.stringify(state));
   } catch {
     // Si el navegador bloquea localStorage, la sesión sigue funcionando en memoria.
   }
 }
 
 export function useBillingStore() {
-  const [state, setState] = React.useState<BillingState>(() => createSeedBilling());
+  const userId = useCurrentUserId();
+  const [state, setState] = React.useState<BillingState>(() => initialBillingState(userId));
   const [hydrated, setHydrated] = React.useState(false);
 
   React.useEffect(() => {
-    setState(readBillingState());
+    setState(readBillingState(userId));
     setHydrated(true);
-  }, []);
+  }, [userId]);
 
   React.useEffect(() => {
-    if (hydrated) writeBillingState(state);
-  }, [state, hydrated]);
+    if (hydrated) writeBillingState(userId, state);
+  }, [state, hydrated, userId]);
 
   const reset = React.useCallback(() => {
-    const seed = createSeedBilling();
+    const seed = initialBillingState(userId);
     setState(seed);
-    writeBillingState(seed);
-  }, []);
+    writeBillingState(userId, seed);
+  }, [userId]);
 
   return { state, setState, hydrated, reset };
 }
 
 /** Versión de solo lectura para pantallas que solo resumen (p. ej. directorio de proyectos). */
 export function useBillingSnapshot(): BillingState {
-  const [state, setState] = React.useState<BillingState>(() => createSeedBilling());
+  const userId = useCurrentUserId();
+  const [state, setState] = React.useState<BillingState>(() => initialBillingState(userId));
   React.useEffect(() => {
-    setState(readBillingState());
-  }, []);
+    setState(readBillingState(userId));
+  }, [userId]);
   return state;
 }
 
