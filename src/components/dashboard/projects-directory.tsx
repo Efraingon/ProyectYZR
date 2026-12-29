@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase/client";
 import type { Project, ProjectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -24,7 +23,14 @@ import {
   projectBillingSummary,
   useBillingSnapshot,
 } from "@/lib/billing/store";
-import { createSeedProjectState } from "@/lib/projects/seed";
+import {
+  readProjectState,
+  writeProjectState,
+  saveProject,
+  applySaveProject,
+  applyRemove,
+  todayISOProjects,
+} from "@/lib/projects/store";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "En curso",
@@ -84,22 +90,12 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
 
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
     queryKey: ["projects-directory", userId],
-    queryFn: async () => {
-      try {
-        const { data, error } = await supabase
-          .from("projects")
-          .select("*")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false });
-        if (error) throw error;
-        return (data as Project[]) ?? [];
-      } catch {
-        // Supabase no disponible: respaldo local (datos demo) en lugar de error.
-        return createSeedProjectState().projects as Project[];
-      }
-    },
+    // Fuente local (localStorage): sin llamadas a Supabase desde el navegador.
+    // staleTime 0 => siempre relee localStorage al montar (el initialData del
+    // servidor es solo para el primer paint; la fuente de verdad es el cliente).
+    queryFn: async () => readProjectState().projects as Project[],
     initialData: initialProjects,
-    staleTime: 30 * 1000,
+    staleTime: 0,
   });
 
   const billing = useBillingSnapshot();
@@ -112,35 +108,42 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
-      const { error } = await supabase.from("projects").update({ status }).eq("id", id).eq("user_id", userId);
-      if (error) throw error;
+      const state = readProjectState();
+      writeProjectState({
+        ...state,
+        projects: state.projects.map((p) =>
+          p.id === id ? { ...p, status, updated_at: todayISOProjects() } : p
+        ),
+      });
     },
     onSuccess: refresh,
   });
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("projects").delete().eq("id", id).eq("user_id", userId);
-      if (error) throw error;
+      writeProjectState(applyRemove(readProjectState(), "projects", id));
     },
     onSuccess: refresh,
   });
 
   const createProject = useMutation({
     mutationFn: async (values: ProjectFormValues) => {
-      const { error } = await supabase.from("projects").insert({
-        user_id: userId,
-        name: values.name,
-        description: values.description || null,
-        status: values.status,
-        start_date: values.start_date || null,
-        end_date: values.end_date || null,
-        code: values.code || null,
-        client_id: values.client_id || null,
-        billing_mode: values.billing_mode || "fixed_price",
-        budget_amount: values.budget_amount || 0,
-      });
-      if (error) throw error;
+      const project = saveProject(
+        {
+          user_id: userId,
+          name: values.name,
+          description: values.description || null,
+          status: values.status,
+          start_date: values.start_date || null,
+          code: values.code,
+          client_id: values.client_id,
+          billing_mode: values.billing_mode || "fixed_price",
+          currency: "USD",
+          budget_amount: values.budget_amount || 0,
+        },
+        null
+      );
+      writeProjectState(applySaveProject(readProjectState(), project));
     },
     onSuccess: refresh,
   });

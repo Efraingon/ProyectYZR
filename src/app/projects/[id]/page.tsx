@@ -2,8 +2,6 @@
 
 import * as React from "react";
 import { useParams } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { DEMO_USER_ID } from "@/lib/constants";
 import type { Project } from "@/lib/types";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { ArrowRightIcon } from "@/components/ui/icons";
@@ -25,38 +23,18 @@ export default function ProjectsDetailPage() {
       setError("ID de proyecto no proporcionado.");
       return;
     }
+    // Esperar la hidratación de localStorage antes de leer (evita ver solo el seed).
+    if (!hydrated) return;
 
-    // 1) Primero intenta desde el store local (localStorage / seed)
+    // Fuente local (localStorage / seed): sin llamadas a Supabase desde el cliente.
     const local = projectState.projects.find((p) => p.id === projectId);
     if (local) {
       setProject(local);
       setError(null);
-      return;
+    } else {
+      setError("Proyecto no encontrado.");
     }
-
-    // 2) Intenta desde Supabase (si está configurado)
-    (async () => {
-      try {
-        const { data, error: dbError } = await supabase
-          .from("projects")
-          .select("*")
-          .eq("id", projectId)
-          .eq("user_id", DEMO_USER_ID)
-          .maybeSingle();
-
-        if (dbError) throw dbError;
-        const found = (data as Project) ?? null;
-        if (found) {
-          setProject(found);
-          setError(null);
-        } else {
-          setError("Proyecto no encontrado.");
-        }
-      } catch {
-        setError("Proyecto no disponible en este entorno.");
-      }
-    })();
-  }, [projectId, projectState.projects]);
+  }, [projectId, projectState.projects, hydrated]);
 
   if (!hydrated) {
     return (

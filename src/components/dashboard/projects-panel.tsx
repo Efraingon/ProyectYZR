@@ -3,8 +3,15 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
 import { DEMO_USER_ID } from "@/lib/constants";
+import {
+  readProjectState,
+  writeProjectState,
+  saveProject,
+  applySaveProject,
+  applyRemove,
+  todayISOProjects,
+} from "@/lib/projects/store";
 import type { Project, ProjectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FolderIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
@@ -51,17 +58,11 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
 
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
     queryKey: ["dashboard-projects", DEMO_USER_ID],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("projects")
-        .select("*")
-        .eq("user_id", DEMO_USER_ID)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data as Project[]) ?? [];
-    },
+    // Fuente local (localStorage): sin llamadas a Supabase desde el navegador.
+    // staleTime 0 => siempre relee localStorage al montar.
+    queryFn: async () => readProjectState().projects as Project[],
     initialData: initialProjects,
-    staleTime: 30 * 1000,
+    staleTime: 0,
   });
 
   const refresh = () => {
@@ -71,30 +72,42 @@ export function ProjectsPanel({ initialProjects }: ProjectsPanelProps) {
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
-      const { error } = await supabase.from("projects").update({ status }).eq("id", id);
-      if (error) throw error;
+      const state = readProjectState();
+      writeProjectState({
+        ...state,
+        projects: state.projects.map((p) =>
+          p.id === id ? { ...p, status, updated_at: todayISOProjects() } : p
+        ),
+      });
     },
     onSuccess: refresh,
   });
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("projects").delete().eq("id", id);
-      if (error) throw error;
+      writeProjectState(applyRemove(readProjectState(), "projects", id));
     },
     onSuccess: refresh,
   });
 
   const createProject = useMutation({
     mutationFn: async (values: ProjectFormValues) => {
-      const { error } = await supabase.from("projects").insert({
-        user_id: DEMO_USER_ID,
-        name: values.name,
-        description: values.description || null,
-        status: values.status,
-        start_date: values.start_date || null,
-      });
-      if (error) throw error;
+      const project = saveProject(
+        {
+          user_id: DEMO_USER_ID,
+          name: values.name,
+          description: values.description || null,
+          status: values.status,
+          start_date: values.start_date || null,
+          code: values.code,
+          client_id: values.client_id,
+          billing_mode: values.billing_mode || "fixed_price",
+          currency: "USD",
+          budget_amount: values.budget_amount || 0,
+        },
+        null
+      );
+      writeProjectState(applySaveProject(readProjectState(), project));
     },
     onSuccess: refresh,
   });
