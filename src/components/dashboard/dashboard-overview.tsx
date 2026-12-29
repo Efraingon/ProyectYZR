@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { readProjectState } from "@/lib/projects/store";
-import { useCurrentUserId } from "@/components/user-scope";
+import { useCurrentUserId, useRedisEnabled } from "@/components/user-scope";
+import { loadProjectStateAction } from "@/app/actions/data";
 import { AnalyticsCharts } from "@/components/dashboard/analytics-charts";
 import { ProjectsPanel } from "@/components/dashboard/projects-panel";
 import type { Project } from "@/lib/types";
@@ -22,9 +23,15 @@ const KPI_STYLES = [
  */
 export function DashboardOverview() {
   const userId = useCurrentUserId();
+  const redisEnabled = useRedisEnabled();
   const { data: projects = [] } = useQuery<Project[]>({
     queryKey: ["dashboard-projects", userId],
-    queryFn: async () => readProjectState(userId).projects as Project[],
+    queryFn: async () => {
+      const local = readProjectState(userId).projects as Project[];
+      if (!redisEnabled) return local;
+      const remote = await loadProjectStateAction();
+      return (remote?.projects ?? local) as Project[];
+    },
     staleTime: 0,
   });
 

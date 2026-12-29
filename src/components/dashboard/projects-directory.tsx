@@ -31,6 +31,8 @@ import {
   applyRemove,
   todayISOProjects,
 } from "@/lib/projects/store";
+import { useRedisEnabled } from "@/components/user-scope";
+import { loadProjectStateAction, saveProjectStateAction } from "@/app/actions/data";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "En curso",
@@ -83,6 +85,7 @@ interface ProjectsDirectoryProps {
 
 export function ProjectsDirectory({ initialProjects, activityCounts, userId }: ProjectsDirectoryProps) {
   const queryClient = useQueryClient();
+  const redisEnabled = useRedisEnabled();
   const [showCreate, setShowCreate] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | ProjectStatus>("all");
@@ -90,10 +93,13 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
 
   const { data: projects = [], isError, isFetching } = useQuery<Project[]>({
     queryKey: ["projects-directory", userId],
-    // Fuente local (localStorage): sin llamadas a Supabase desde el navegador.
-    // staleTime 0 => siempre relee localStorage al montar (el initialData del
-    // servidor es solo para el primer paint; la fuente de verdad es el cliente).
-    queryFn: async () => readProjectState(userId).projects as Project[],
+    // Fuente: Redis (si está activo) con respaldo en localStorage. Sin Supabase.
+    queryFn: async () => {
+      const local = readProjectState(userId).projects as Project[];
+      if (!redisEnabled) return local;
+      const remote = await loadProjectStateAction();
+      return (remote?.projects ?? local) as Project[];
+    },
     initialData: initialProjects,
     staleTime: 0,
   });
@@ -109,19 +115,23 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
       const state = readProjectState(userId);
-      writeProjectState(userId, {
+      const next = {
         ...state,
         projects: state.projects.map((p) =>
           p.id === id ? { ...p, status, updated_at: todayISOProjects() } : p
         ),
-      });
+      };
+      writeProjectState(userId, next);
+      if (redisEnabled) await saveProjectStateAction(next);
     },
     onSuccess: refresh,
   });
 
   const removeProject = useMutation({
     mutationFn: async (id: string) => {
-      writeProjectState(userId, applyRemove(readProjectState(userId), "projects", id));
+      const next = applyRemove(readProjectState(userId), "projects", id);
+      writeProjectState(userId, next);
+      if (redisEnabled) await saveProjectStateAction(next);
     },
     onSuccess: refresh,
   });
@@ -143,7 +153,9 @@ export function ProjectsDirectory({ initialProjects, activityCounts, userId }: P
         },
         null
       );
-      writeProjectState(userId, applySaveProject(readProjectState(userId), project));
+      const next = applySaveProject(readProjectState(userId), project);
+      writeProjectState(userId, next);
+      if (redisEnabled) await saveProjectStateAction(next);
     },
     onSuccess: refresh,
   });

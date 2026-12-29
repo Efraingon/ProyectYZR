@@ -33,7 +33,8 @@ import type {
 } from "@/lib/projects/types";
 import { createSeedProjectState as createSeedData } from "@/lib/projects/seed";
 import { DEMO_USER_ID } from "@/lib/constants";
-import { useCurrentUserId } from "@/components/user-scope";
+import { useCurrentUserId, useRedisEnabled } from "@/components/user-scope";
+import { loadProjectStateAction, saveProjectStateAction } from "@/app/actions/data";
 import {
   documentTotals,
   formatDate,
@@ -282,23 +283,52 @@ export function writeProjectState(userId: string | null, state: ProjectState): v
 
 export function useProjectStore() {
   const userId = useCurrentUserId();
+  const redisEnabled = useRedisEnabled();
   const [state, setState] = React.useState<ProjectState>(() => initialProjectState(userId));
   const [hydrated, setHydrated] = React.useState(false);
+  const syncedRef = React.useRef(false);
+  const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Hidratación: localStorage (síncrono) + Redis (async; el remoto tiene preferencia).
   React.useEffect(() => {
     setState(readProjectState(userId));
     setHydrated(true);
-  }, [userId]);
+    syncedRef.current = false;
+    if (!userId || !redisEnabled) {
+      syncedRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    loadProjectStateAction()
+      .then((remote) => {
+        if (!cancelled && remote) setState(remote);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) syncedRef.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, redisEnabled]);
 
+  // Persistencia: localStorage (síncrono) + Redis (debounce, sólo tras cargar).
   React.useEffect(() => {
-    if (hydrated) writeProjectState(userId, state);
-  }, [state, hydrated, userId]);
+    if (!hydrated) return;
+    writeProjectState(userId, state);
+    if (!userId || !redisEnabled || !syncedRef.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveProjectStateAction(state).catch(() => {});
+    }, 800);
+  }, [state, hydrated, userId, redisEnabled]);
 
   const reset = React.useCallback(() => {
     const seed = initialProjectState(userId);
     setState(seed);
     writeProjectState(userId, seed);
-  }, [userId]);
+    if (userId && redisEnabled) saveProjectStateAction(seed).catch(() => {});
+  }, [userId, redisEnabled]);
 
   return { state, setState, hydrated, reset };
 }

@@ -6,7 +6,8 @@ import {
   createSeedBilling,
 } from "@/lib/billing/seed";
 import { DEMO_USER_ID } from "@/lib/constants";
-import { useCurrentUserId } from "@/components/user-scope";
+import { useCurrentUserId, useRedisEnabled } from "@/components/user-scope";
+import { loadBillingStateAction, saveBillingStateAction } from "@/app/actions/data";
 import type {
   BillingState,
   DocumentLine,
@@ -297,23 +298,52 @@ export function writeBillingState(userId: string | null, state: BillingState): v
 
 export function useBillingStore() {
   const userId = useCurrentUserId();
+  const redisEnabled = useRedisEnabled();
   const [state, setState] = React.useState<BillingState>(() => initialBillingState(userId));
   const [hydrated, setHydrated] = React.useState(false);
+  const syncedRef = React.useRef(false);
+  const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Hidratación: localStorage (síncrono) + Redis (async; el remoto tiene preferencia).
   React.useEffect(() => {
     setState(readBillingState(userId));
     setHydrated(true);
-  }, [userId]);
+    syncedRef.current = false;
+    if (!userId || !redisEnabled) {
+      syncedRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    loadBillingStateAction()
+      .then((remote) => {
+        if (!cancelled && remote) setState(remote);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) syncedRef.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, redisEnabled]);
 
+  // Persistencia: localStorage (síncrono) + Redis (debounce, sólo tras cargar).
   React.useEffect(() => {
-    if (hydrated) writeBillingState(userId, state);
-  }, [state, hydrated, userId]);
+    if (!hydrated) return;
+    writeBillingState(userId, state);
+    if (!userId || !redisEnabled || !syncedRef.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveBillingStateAction(state).catch(() => {});
+    }, 800);
+  }, [state, hydrated, userId, redisEnabled]);
 
   const reset = React.useCallback(() => {
     const seed = initialBillingState(userId);
     setState(seed);
     writeBillingState(userId, seed);
-  }, [userId]);
+    if (userId && redisEnabled) saveBillingStateAction(seed).catch(() => {});
+  }, [userId, redisEnabled]);
 
   return { state, setState, hydrated, reset };
 }

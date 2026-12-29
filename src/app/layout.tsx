@@ -11,13 +11,18 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // Lee la sesión para exponer el userId a los componentes cliente (aislamiento por usuario).
+  // Lee la sesión (userId) y si Redis está configurado (sincronización servidor).
   const session = await getSession();
+  const redisEnabled = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+  );
   return (
     <html lang="es" suppressHydrationWarning>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <AppProviders>
-          <UserScope userId={session?.sub ?? null}>{children}</UserScope>
+          <UserScope userId={session?.sub ?? null} redisEnabled={redisEnabled}>
+            {children}
+          </UserScope>
         </AppProviders>
       </body>
     </html>
